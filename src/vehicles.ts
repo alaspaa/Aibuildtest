@@ -16,6 +16,13 @@ export type Vehicle = {
   lng: number
   heading: number | null
   destination: string
+  route: string
+  direction: number
+  /** When the trip started by the timetable: "2026-12-24" and "09:22". */
+  day: string
+  start: string
+  /** A stop's id, or empty when the vehicle has none left. */
+  nextStop: string
   /** Metres per second. */
   speed: number | null
   /** Seconds behind schedule, negative when ahead. The metro does not report it. */
@@ -27,12 +34,14 @@ export type Bounds = { west: number; south: number; east: number; north: number 
 
 /** Reads one HFP vehicle position message. Returns null for anything that can't go on the map. */
 export function parseVehicle(topic: string, payload: string, now: number): Vehicle | null {
-  // /hfp/v2/journey/ongoing/vp/<mode>/<operator>/<vehicle>/...
-  const [, , , , , , topicMode, operator, vehicle, , , destination = ''] = topic.split('/')
+  const [topicMode, operator, vehicle, route, direction, destination, start, nextStop] = topic
+    .split('/')
+    // After /hfp/v2/journey/ongoing/vp/
+    .slice(6)
   const mode = MODES.find(({ topics }) => (topics as readonly string[]).includes(topicMode))
   if (!mode) return null
   try {
-    const { desi, lat, long, hdg, spd, dl } = JSON.parse(payload).VP
+    const { desi, lat, long, hdg, spd, dl, oday } = JSON.parse(payload).VP
     if (typeof lat !== 'number' || typeof long !== 'number') return null
     return {
       id: `${operator}/${vehicle}`,
@@ -41,7 +50,12 @@ export function parseVehicle(topic: string, payload: string, now: number): Vehic
       lat,
       lng: long,
       heading: typeof hdg === 'number' ? hdg : null,
-      destination,
+      destination: destination ?? '',
+      route: route ?? '',
+      direction: Number(direction),
+      day: String(oday ?? ''),
+      start: start ?? '',
+      nextStop: nextStop ?? '',
       speed: typeof spd === 'number' ? spd : null,
       // The feed counts the other way: its negative numbers mean late.
       delay: typeof dl === 'number' ? 0 - dl : null,
@@ -65,7 +79,7 @@ export function describeDelay(delay: number): string {
   if (minutes === 0) return 'On time'
   const amount =
     minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`
-  return `${amount} ${delay > 0 ? 'late' : 'ahead of schedule'}`
+  return `${amount} ${delay > 0 ? 'late' : 'early'}`
 }
 
 export function isShown(vehicle: Vehicle, modes: readonly Mode[], lines: readonly string[]) {

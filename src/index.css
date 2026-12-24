@@ -8,7 +8,8 @@
   line-height: 1.4;
 }
 
-* {
+*,
+::before {
   box-sizing: border-box;
 }
 
@@ -58,13 +59,26 @@ main {
   right: max(0.75rem, env(safe-area-inset-right));
   left: max(0.75rem, env(safe-area-inset-left));
   display: flex;
-  align-items: center;
-  gap: 0.75rem;
+  flex-direction: column;
   max-width: 28rem;
-  padding: 0.5rem 0 0.5rem 0.75rem;
+  /* Leaves some of the map in view when all stops are open. */
+  max-height: 65%;
   border-radius: 0.875rem;
   background: var(--surface);
   box-shadow: 0 2px 12px rgb(0 0 0 / 25%);
+}
+
+.card-head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0 0.5rem 0.75rem;
+}
+
+.card-head div {
+  flex: 1;
+  min-width: 0;
 }
 
 .card strong {
@@ -74,11 +88,6 @@ main {
   background: var(--mode);
   color: #ffffff;
   text-align: center;
-}
-
-.card div {
-  flex: 1;
-  min-width: 0;
 }
 
 .card p {
@@ -99,6 +108,7 @@ main {
 .card button {
   width: 3rem;
   height: 3rem;
+  padding: 0;
   border: 0;
   background: none;
   color: var(--muted);
@@ -107,12 +117,75 @@ main {
 
 .card svg {
   display: block;
+  flex-shrink: 0;
   width: 1.25rem;
   margin: auto;
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
   stroke-linecap: round;
+}
+
+.card .next {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.875rem 0.25rem 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.card details {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.card summary {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  border-radius: 0 0 0.875rem 0.875rem;
+  background: var(--surface);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.card summary::-webkit-details-marker {
+  display: none;
+}
+
+.card summary svg {
+  margin-right: 0;
+  color: var(--muted);
+}
+
+.card [open] summary svg {
+  rotate: 180deg;
+}
+
+/* A line in the vehicle's colour joins the stops. */
+.card ol {
+  margin: 0 0.75rem 0.75rem 1.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.card li {
+  position: relative;
+  padding: 0.3125rem 0 0.3125rem 1.25rem;
+  border-left: 3px solid var(--mode);
+}
+
+.card li::before {
+  position: absolute;
+  top: 0.6875rem;
+  left: -0.4375rem;
+  width: 0.6875rem;
+  height: 0.6875rem;
+  border: 2px solid var(--mode);
+  border-radius: 50%;
+  background: var(--surface);
+  content: '';
 }
 
 footer {

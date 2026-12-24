@@ -1,9 +1,10 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
-import { expect, test, vi } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import App from './App.tsx'
 import type LiveMap from './LiveMap.tsx'
+import type { Vehicle } from './vehicles.ts'
 
 type MapProps = ComponentProps<typeof LiveMap>
 
@@ -16,6 +17,33 @@ vi.mock('./LiveMap.tsx', () => ({
   },
 }))
 const mapProps = () => map.props as MapProps
+
+const tram: Vehicle = {
+  id: '0040/00420',
+  mode: 'tram',
+  line: '9',
+  lat: 60.17,
+  lng: 24.94,
+  heading: 0,
+  destination: 'Ilmala',
+  route: '1009',
+  direction: 1,
+  day: '2026-12-24',
+  start: '09:22',
+  nextStop: 'b',
+  speed: 10,
+  delay: 130,
+  seenAt: 0,
+}
+
+function select(vehicle: Vehicle) {
+  act(() => {
+    mapProps().onSelect(vehicle.id)
+    mapProps().onStatus({ connected: true, count: 1, selected: vehicle })
+  })
+}
+
+afterEach(() => vi.unstubAllGlobals())
 
 test('shows every type and line at first', () => {
   render(<App />)
@@ -53,28 +81,40 @@ test('shows the connection, the count and location problems', () => {
 })
 
 test('shows the tapped vehicle and closes its card', async () => {
+  vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))
   render(<App />)
-  const tram = {
-    id: '0040/00420',
-    mode: 'tram' as const,
-    line: '9',
-    lat: 60.17,
-    lng: 24.94,
-    heading: 0,
-    destination: 'Ilmala',
-    speed: 10,
-    delay: 130,
-    seenAt: 0,
-  }
-  act(() => {
-    mapProps().onSelect(tram.id)
-    mapProps().onStatus({ connected: true, count: 1, selected: tram })
-  })
+  select(tram)
   expect(mapProps().selectedId).toBe(tram.id)
   const card = screen.getByRole('region', { name: 'Selected vehicle' })
   expect(card).toHaveTextContent('Ilmala')
   expect(card).toHaveTextContent('Tram · 2 min late · 36 km/h')
+  expect(await within(card).findByText('Stops could not be loaded')).toBeInTheDocument()
 
   await userEvent.click(screen.getByRole('button', { name: 'Close' }))
   expect(mapProps().selectedId).toBeNull()
+})
+
+test('lists the stops ahead and drops them as they are passed', async () => {
+  const stops = {
+    names: { a: 'Kamppi', b: 'Simonkatu', c: 'Hakaniemi', d: 'Ilmala' },
+    dates: ['2026-12-24'],
+    patterns: [{ direction: 1, stops: ['a', 'b', 'c', 'd'], starts: { '09:22': 1 } }],
+  }
+  vi.stubGlobal('fetch', async () => Response.json(stops))
+  render(<App />)
+  select(tram)
+
+  expect(await screen.findByText('Simonkatu')).toBeInTheDocument()
+  const list = screen.getByRole('list', { name: 'Later stops', hidden: true })
+  expect(list).not.toBeVisible()
+  await userEvent.click(screen.getByText('Simonkatu'))
+  expect(list).toBeVisible()
+  expect(within(list).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+    'Hakaniemi',
+    'Ilmala',
+  ])
+
+  select({ ...tram, nextStop: 'c' })
+  expect(screen.queryByText('Simonkatu')).not.toBeInTheDocument()
+  expect(within(list).getAllByRole('listitem')).toHaveLength(1)
 })

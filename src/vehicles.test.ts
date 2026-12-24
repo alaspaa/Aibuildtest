@@ -6,7 +6,7 @@ const ALL: Mode[] = MODES.map(({ id }) => id)
 const topic = (mode: string) =>
   `/hfp/v2/journey/ongoing/vp/${mode}/0018/00423/2550/1/Westendinas./10:42/1465101/5/60;24/19/74/11/`
 const position = (fields: object) =>
-  JSON.stringify({ VP: { desi: '550', lat: 60.171, long: 24.941, hdg: 90, spd: 10, dl: -130, ...fields } })
+  JSON.stringify({ VP: { desi: '550', lat: 60.171, long: 24.941, hdg: 90, spd: 10, dl: -130, oday: '2026-12-24', ...fields } })
 
 describe('parseVehicle', () => {
   test('reads a position', () => {
@@ -18,6 +18,11 @@ describe('parseVehicle', () => {
       lng: 24.941,
       heading: 90,
       destination: 'Westendinas.',
+      route: '2550',
+      direction: 1,
+      day: '2026-12-24',
+      start: '10:42',
+      nextStop: '1465101',
       speed: 10,
       delay: 130,
       seenAt: 5,
@@ -47,7 +52,7 @@ test.each([
   [0, 'On time'],
   [-29, 'On time'],
   [130, '2 min late'],
-  [-419, '7 min ahead of schedule'],
+  [-419, '7 min early'],
   [7960, '2 h 13 min late'],
 ])('describes a delay of %i seconds', (delay, text) => {
   expect(describeDelay(delay)).toBe(text)
