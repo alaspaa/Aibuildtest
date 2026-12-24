@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "test": "vitest run",
-    "stops": "node scripts/build-stops.mjs",
+    "routes": "node scripts/build-routes.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

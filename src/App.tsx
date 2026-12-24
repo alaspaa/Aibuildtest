@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import LiveMap from './LiveMap.tsx'
 import type { MapStatus } from './LiveMap.tsx'
+import { useTripAhead } from './useTripAhead.ts'
 import VehicleCard from './VehicleCard.tsx'
 import { MODES, parseLines } from './vehicles.ts'
 import type { Mode } from './vehicles.ts'
@@ -17,6 +18,7 @@ export default function App() {
   })
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [problem, setProblem] = useState('')
+  const trip = useTripAhead(status.selected)
   const lines = useMemo(() => parseLines(lineText), [lineText])
 
   function toggle(mode: Mode) {
@@ -35,12 +37,17 @@ export default function App() {
           modes={modes}
           lines={lines}
           selectedId={selectedId}
+          trip={trip === 'failed' ? null : trip}
           onSelect={setSelectedId}
           onStatus={setStatus}
           onProblem={setProblem}
         />
         {status.selected && (
-          <VehicleCard vehicle={status.selected} onClose={() => setSelectedId(null)} />
+          <VehicleCard
+            vehicle={status.selected}
+            trip={trip}
+            onClose={() => setSelectedId(null)}
+          />
         )}
       </main>
 

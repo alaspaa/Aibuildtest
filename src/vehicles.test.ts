@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { describeDelay, isShown, MODES, parseLines, parseVehicle, topicsFor } from './vehicles.ts'
+import { describeDelay, isShown, MODES, parseLines, parseVehicle, topicsFor, vehicleTopic } from './vehicles.ts'
 import type { Mode } from './vehicles.ts'
 
 const ALL: Mode[] = MODES.map(({ id }) => id)
@@ -105,4 +105,9 @@ describe('topicsFor', () => {
     expect(new Set(modes)).toEqual(new Set(['bus', 'ubus']))
     expect(topicsFor(street, [])).toEqual([])
   })
+})
+
+test('follows one vehicle by its id', () => {
+  const { id } = parseVehicle(topic('bus'), position({}), 0)!
+  expect(vehicleTopic(id)).toBe('/hfp/v2/journey/ongoing/vp/+/0018/00423/#')
 })

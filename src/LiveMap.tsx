@@ -5,7 +5,8 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { openFeed } from './feed.ts'
 import type { Feed } from './feed.ts'
-import { isInside, isShown, MODES, parseVehicle, topicsFor } from './vehicles.ts'
+import type { TripAhead } from './route.ts'
+import { isInside, isShown, MODES, parseVehicle, topicsFor, vehicleTopic } from './vehicles.ts'
 import type { Bounds, Mode, Vehicle } from './vehicles.ts'
 
 setWorkerUrl(workerUrl)
@@ -42,6 +43,8 @@ type Props = {
   modes: readonly Mode[]
   lines: readonly string[]
   selectedId: string | null
+  /** The rest of the selected vehicle's trip, drawn on the map. */
+  trip: TripAhead | null
   onSelect: (id: string | null) => void
   onStatus: (status: MapStatus) => void
   onProblem: (problem: string) => void
@@ -112,6 +115,7 @@ export default function LiveMap({
   modes,
   lines,
   selectedId,
+  trip,
   onSelect,
   onStatus,
   onProblem,
@@ -119,6 +123,8 @@ export default function LiveMap({
   const container = useRef<HTMLDivElement>(null)
   const view = useRef({ modes, lines, selectedId })
   const refresh = useRef(() => {})
+  const tripRef = useRef(trip)
+  const refreshTrip = useRef(() => {})
 
   useEffect(() => {
     const map = new Map({
@@ -183,19 +189,44 @@ export default function LiveMap({
             id: vehicle.id,
             icon: markerFor(map, vehicle),
             selected: vehicle === selected,
+            // While one vehicle is selected, the others step back behind its route.
+            faded: selected !== null && vehicle !== selected,
           },
         })),
       })
       onStatus({ connected, count, selected })
     }
 
+    function drawTrip() {
+      const { stops, path } = tripRef.current ?? { stops: [], path: [] }
+      const mode = MODES.find(({ id }) => id === vehicles.get(view.current.selectedId ?? '')?.mode)
+      const color = mode?.color ?? '#000000'
+      map.getSource<GeoJSONSource>('path')?.setData({
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: path.map(({ lat, lng }) => [lng, lat]) },
+        properties: { color },
+      })
+      map.getSource<GeoJSONSource>('stops')?.setData({
+        type: 'FeatureCollection',
+        features: stops.map(({ lat, lng }, index) => ({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [lng, lat] },
+          properties: { color, next: index === 0 },
+        })),
+      })
+    }
+    refreshTrip.current = drawTrip
+
     function follow() {
       const bounds = boundsOf(map)
+      const { modes, selectedId } = view.current
       // Vehicles outside the view get no more updates, so they would freeze in place.
+      // Only the selected one is followed everywhere.
       for (const vehicle of vehicles.values()) {
-        if (!isInside(vehicle, bounds)) vehicles.delete(vehicle.id)
+        if (vehicle.id !== selectedId && !isInside(vehicle, bounds)) vehicles.delete(vehicle.id)
       }
-      feed?.setTopics(topicsFor(bounds, view.current.modes))
+      const topics = topicsFor(bounds, modes)
+      feed?.setTopics(selectedId ? [...topics, vehicleTopic(selectedId)] : topics)
       draw()
     }
     refresh.current = follow
@@ -223,9 +254,43 @@ export default function LiveMap({
     }
 
     map.on('load', () => {
-      map.addSource('vehicles', {
-        type: 'geojson',
-        data: { type: 'FeatureCollection', features: [] },
+      for (const source of ['path', 'stops', 'vehicles']) {
+        map.addSource(source, {
+          type: 'geojson',
+          data: { type: 'FeatureCollection', features: [] },
+        })
+      }
+      // The white edge keeps the line apart from the roads below it.
+      for (const [id, color, width] of [
+        ['path-edge', '#ffffff', 9],
+        ['path', ['get', 'color'], 5],
+      ] as const) {
+        map.addLayer({
+          id,
+          type: 'line',
+          source: 'path',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': color as string, 'line-width': width },
+        })
+      }
+      map.addLayer({
+        id: 'stops',
+        type: 'circle',
+        source: 'stops',
+        paint: {
+          'circle-color': '#ffffff',
+          'circle-radius': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            10,
+            ['case', ['get', 'next'], 4, 1.5],
+            13,
+            ['case', ['get', 'next'], 7, 4],
+          ],
+          'circle-stroke-color': ['get', 'color'],
+          'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 13, 2.5],
+        },
       })
       map.addLayer({
         id: 'vehicles',
@@ -246,8 +311,10 @@ export default function LiveMap({
           // Keeps the selected vehicle on top.
           'symbol-sort-key': ['case', ['get', 'selected'], 1, 0],
         },
+        paint: { 'icon-opacity': ['case', ['get', 'faded'], 0.4, 1] },
       })
       draw()
+      drawTrip()
     })
     map.on('click', ({ point }) => {
       if (!map.getLayer('vehicles')) return
@@ -289,6 +356,11 @@ export default function LiveMap({
     view.current = { modes, lines, selectedId }
     refresh.current()
   }, [modes, lines, selectedId])
+
+  useEffect(() => {
+    tripRef.current = trip
+    refreshTrip.current()
+  }, [trip])
 
   return <div ref={container} className="map" />
 }

@@ -4,6 +4,7 @@ import type { ComponentProps } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from './App.tsx'
 import type LiveMap from './LiveMap.tsx'
+import type { RouteData } from './route.ts'
 import type { Vehicle } from './vehicles.ts'
 
 type MapProps = ComponentProps<typeof LiveMap>
@@ -95,16 +96,31 @@ test('shows the tapped vehicle and closes its card', async () => {
 })
 
 test('lists the stops ahead and drops them as they are passed', async () => {
-  const stops = {
-    names: { a: 'Kamppi', b: 'Simonkatu', c: 'Hakaniemi', d: 'Ilmala' },
+  const route: RouteData = {
+    stops: {
+      a: ['Kamppi', 60.17, 24.93],
+      b: ['Simonkatu', 60.17, 24.94],
+      c: ['Hakaniemi', 60.17, 24.95],
+      d: ['Ilmala', 60.17, 24.96],
+    },
     dates: ['2026-12-24'],
-    patterns: [{ direction: 1, stops: ['a', 'b', 'c', 'd'], starts: { '09:22': 1 } }],
+    paths: { way: [[60.17, 24.93, 0], [60.17, 24.96, 3]] },
+    patterns: [
+      {
+        direction: 1,
+        stops: ['a', 'b', 'c', 'd'],
+        distances: [0, 1, 2, 3],
+        shape: 'way',
+        starts: { '09:22': 1 },
+      },
+    ],
   }
-  vi.stubGlobal('fetch', async () => Response.json(stops))
+  vi.stubGlobal('fetch', async () => Response.json(route))
   render(<App />)
   select(tram)
 
   expect(await screen.findByText('Simonkatu')).toBeInTheDocument()
+  expect(mapProps().trip?.stops).toHaveLength(3)
   const list = screen.getByRole('list', { name: 'Later stops', hidden: true })
   expect(list).not.toBeVisible()
   await userEvent.click(screen.getByText('Simonkatu'))
@@ -117,4 +133,7 @@ test('lists the stops ahead and drops them as they are passed', async () => {
   select({ ...tram, nextStop: 'c' })
   expect(screen.queryByText('Simonkatu')).not.toBeInTheDocument()
   expect(within(list).getAllByRole('listitem')).toHaveLength(1)
+
+  act(() => mapProps().onStatus({ connected: true, count: 0, selected: null }))
+  expect(mapProps().trip).toBeNull()
 })

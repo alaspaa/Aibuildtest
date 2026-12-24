@@ -1,6 +1,6 @@
-// Turns HSL's timetable package (GTFS) into one small file per route, with the stops in order,
-// and a file with the names of all stops.
-// Usage: npm run stops [-- path/to/hsl.zip]. Without a path, the latest package is downloaded.
+// Turns HSL's timetable package (GTFS) into one small file per route, with its stops and path,
+// and a file with all stops.
+// Usage: npm run routes [-- path/to/hsl.zip]. Without a path, the latest package is downloaded.
 // Needs the unzip command.
 import { spawn } from 'node:child_process'
 import { createWriteStream } from 'node:fs'
@@ -12,11 +12,13 @@ import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 
 const GTFS_URL = 'https://infopalvelut.storage.hsldev.com/gtfs/hsl.zip'
-const OUTPUT = 'public/stops'
+const OUTPUT = 'public/routes'
 /** Later timetables are left out, because they can hold stops that are not in use yet. */
 const DAYS_AHEAD = 7
 const DAY_MS = 24 * 60 * 60 * 1000
 const MIN_ROUTES = 200
+/** How far a simplified path may be from the real one, in metres. */
+const PATH_TOLERANCE = 3
 const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
 
 function splitCsv(line) {
@@ -54,6 +56,43 @@ async function readTable(zip, table, columns, onRow) {
   await finished
 }
 
+/** Metres from a point to the line between two others. Points are [lat, lng, km along the path]. */
+function distanceToLine([lat, lng], [latA, lngA], [latB, lngB]) {
+  const metresPerLat = 111_320
+  const metresPerLng = metresPerLat * Math.cos((lat * Math.PI) / 180)
+  const x = (lngB - lngA) * metresPerLng
+  const y = (latB - latA) * metresPerLat
+  const px = (lng - lngA) * metresPerLng
+  const py = (lat - latA) * metresPerLat
+  const length = x * x + y * y
+  const along = length === 0 ? 0 : Math.min(1, Math.max(0, (px * x + py * y) / length))
+  return Math.hypot(px - along * x, py - along * y)
+}
+
+/** Drops the points that a straight line can stand in for (Douglas-Peucker). */
+function simplify(points) {
+  const keep = new Set([0, points.length - 1])
+  const parts = [[0, points.length - 1]]
+  while (parts.length > 0) {
+    const [first, last] = parts.pop()
+    let farthest = -1
+    let distance = PATH_TOLERANCE
+    for (let i = first + 1; i < last; i++) {
+      const candidate = distanceToLine(points[i], points[first], points[last])
+      if (candidate > distance) {
+        farthest = i
+        distance = candidate
+      }
+    }
+    if (farthest === -1) continue
+    keep.add(farthest)
+    parts.push([first, farthest], [farthest, last])
+  }
+  return points.filter((_, i) => keep.has(i))
+}
+
+const round = (degrees) => Math.round(degrees * 1e5) / 1e5
+
 async function buildRoutes(zip) {
   // Yesterday is included for trips that run past midnight.
   const dates = Array.from({ length: DAYS_AHEAD + 2 }, (_, day) =>
@@ -61,11 +100,16 @@ async function buildRoutes(zip) {
   )
   const compactDates = dates.map((date) => date.replaceAll('-', ''))
 
-  const stopNames = new Map()
+  const allStops = new Map()
   // Service id to the days it runs, as one bit for each of the dates above.
   const services = new Map()
   const trips = new Map()
-  await readTable(zip, 'stops', ['stop_id', 'stop_name'], (id, name) => stopNames.set(id, name))
+  await readTable(
+    zip,
+    'stops',
+    ['stop_id', 'stop_name', 'stop_lat', 'stop_lon'],
+    (id, name, lat, lng) => allStops.set(id, [name, round(Number(lat)), round(Number(lng))]),
+  )
   await readTable(
     zip,
     'calendar',
@@ -93,11 +137,11 @@ async function buildRoutes(zip) {
   await readTable(
     zip,
     'trips',
-    ['trip_id', 'route_id', 'direction_id', 'service_id'],
-    (id, route, direction, service) => {
+    ['trip_id', 'route_id', 'direction_id', 'service_id', 'shape_id'],
+    (id, route, direction, service, shape) => {
       const days = services.get(service)
       // The live feed numbers directions 1 and 2, the timetable 0 and 1.
-      if (days) trips.set(id, { route, direction: Number(direction) + 1, days })
+      if (days) trips.set(id, { route, direction: Number(direction) + 1, days, shape })
     },
   )
 
@@ -109,12 +153,20 @@ async function buildRoutes(zip) {
 
   function finishTrip() {
     if (!trip || stops.length === 0) return
-    const ids = stops.sort((a, b) => a[0] - b[0]).map(([, id]) => id)
+    stops.sort((a, b) => a[0] - b[0])
+    const ids = stops.map(([, id]) => id)
     const key = `${trip.direction}|${ids}`
     if (!routes.has(trip.route)) routes.set(trip.route, new Map())
     const patterns = routes.get(trip.route)
     if (!patterns.has(key)) {
-      patterns.set(key, { direction: trip.direction, stops: ids, starts: {} })
+      patterns.set(key, {
+        direction: trip.direction,
+        stops: ids,
+        // How far along the path each stop is, in kilometres.
+        distances: stops.map(([, , distance]) => distance),
+        shape: trip.shape,
+        starts: {},
+      })
     }
     const { starts } = patterns.get(key)
     starts[start] = (starts[start] ?? 0) | trip.days
@@ -123,8 +175,8 @@ async function buildRoutes(zip) {
   await readTable(
     zip,
     'stop_times',
-    ['trip_id', 'departure_time', 'stop_id', 'stop_sequence'],
-    (id, departure, stop, sequence) => {
+    ['trip_id', 'departure_time', 'stop_id', 'stop_sequence', 'shape_dist_traveled'],
+    (id, departure, stop, sequence, distance) => {
       if (id !== tripId) {
         finishTrip()
         tripId = id
@@ -134,20 +186,39 @@ async function buildRoutes(zip) {
         const [hours, minutes] = departure.split(':')
         start = `${String(Number(hours) % 24).padStart(2, '0')}:${minutes}`
       }
-      if (trip) stops.push([Number(sequence), stop])
+      if (trip) stops.push([Number(sequence), stop, Number(distance)])
     },
   )
   finishTrip()
+
+  const shapes = new Map()
+  for (const patterns of routes.values()) {
+    for (const { shape } of patterns.values()) shapes.set(shape, [])
+  }
+  await readTable(
+    zip,
+    'shapes',
+    ['shape_id', 'shape_pt_lat', 'shape_pt_lon', 'shape_dist_traveled'],
+    (id, lat, lng, distance) => {
+      shapes.get(id)?.push([round(Number(lat)), round(Number(lng)), Number(distance)])
+    },
+  )
+  for (const [id, points] of shapes) {
+    if (points.length < 2) throw new Error(`Path ${id} has ${points.length} points`)
+    points.sort((a, b) => a[2] - b[2])
+    shapes.set(id, simplify(points))
+  }
 
   const files = [...routes].map(([route, patterns]) => {
     const sorted = [...patterns.values()].sort(
       (a, b) => Object.keys(b.starts).length - Object.keys(a.starts).length,
     )
     const used = new Set(sorted.flatMap(({ stops }) => stops))
-    const names = Object.fromEntries([...used].map((id) => [id, stopNames.get(id) ?? id]))
-    return [route, { names, dates, patterns: sorted }]
+    const stops = Object.fromEntries([...used].map((id) => [id, allStops.get(id)]))
+    const paths = Object.fromEntries(sorted.map(({ shape }) => [shape, shapes.get(shape)]))
+    return [route, { stops, dates, paths, patterns: sorted }]
   })
-  return { files, stopNames }
+  return { files, allStops }
 }
 
 const temporary = await mkdtemp(join(tmpdir(), 'gtfs-'))
@@ -159,7 +230,7 @@ try {
     if (!response.ok) throw new Error(`${GTFS_URL} answered ${response.status}`)
     await pipeline(Readable.fromWeb(response.body), createWriteStream(zip))
   }
-  const { files, stopNames } = await buildRoutes(zip)
+  const { files, allStops } = await buildRoutes(zip)
   if (files.length < MIN_ROUTES) throw new Error(`Only ${files.length} routes in the timetable`)
 
   await rm(OUTPUT, { recursive: true, force: true })
@@ -167,8 +238,8 @@ try {
   for (const [route, data] of files) {
     await writeFile(join(OUTPUT, `${route}.json`), JSON.stringify(data))
   }
-  await writeFile(join(OUTPUT, '_names.json'), JSON.stringify(Object.fromEntries(stopNames)))
-  console.log(`Wrote the stops of ${files.length} routes to ${OUTPUT}`)
+  await writeFile(join(OUTPUT, '_stops.json'), JSON.stringify(Object.fromEntries(allStops)))
+  console.log(`Wrote ${files.length} routes to ${OUTPUT}`)
 } finally {
   await rm(temporary, { recursive: true, force: true })
 }

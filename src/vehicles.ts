@@ -122,6 +122,12 @@ function cells(bounds: Bounds, decimals: 1 | 2, max: number): string[] | null {
   return result
 }
 
+/** Every update of one vehicle, wherever it is. */
+export function vehicleTopic(id: string) {
+  // The id is "<operator>/<vehicle>", as in the feed.
+  return `/hfp/v2/journey/ongoing/vp/+/${id}/#`
+}
+
 /**
  * Subscribes only to what the screen shows, to save the phone's data and battery.
  * Zoomed in, every update is received. Zoomed out, only moves large enough to notice.

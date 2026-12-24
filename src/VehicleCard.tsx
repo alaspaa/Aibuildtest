@@ -1,30 +1,14 @@
-import { useEffect, useState } from 'react'
-import { loadRoute, upcomingStops } from './stops.ts'
-import type { RouteStops } from './stops.ts'
+import type { TripAhead } from './route.ts'
 import { describeDelay, MODES } from './vehicles.ts'
 import type { Vehicle } from './vehicles.ts'
 
-type Props = { vehicle: Vehicle; onClose: () => void }
+type Props = { vehicle: Vehicle; trip: TripAhead | 'failed' | null; onClose: () => void }
 
-function Stops({ vehicle }: { vehicle: Vehicle }) {
-  const { route } = vehicle
-  const [result, setResult] = useState<{ route: string; stops: RouteStops | null } | null>(null)
+function Stops({ trip }: Pick<Props, 'trip'>) {
+  if (!trip) return null
+  if (trip === 'failed') return <p className="next">Stops could not be loaded</p>
 
-  useEffect(() => {
-    let current = true
-    loadRoute(route).then(
-      (stops) => current && setResult({ route, stops }),
-      () => current && setResult({ route, stops: null }),
-    )
-    return () => {
-      current = false
-    }
-  }, [route])
-
-  if (result?.route !== route) return null
-  if (!result.stops) return <p className="next">Stops could not be loaded</p>
-
-  const [next, ...later] = upcomingStops(result.stops, vehicle)
+  const [next, ...later] = trip.stops
   if (!next) return null
   const nextStop = (
     <span>
@@ -49,7 +33,7 @@ function Stops({ vehicle }: { vehicle: Vehicle }) {
   )
 }
 
-export default function VehicleCard({ vehicle, onClose }: Props) {
+export default function VehicleCard({ vehicle, trip, onClose }: Props) {
   const { label, color } = MODES.find(({ id }) => id === vehicle.mode)!
   const details = [
     label,
@@ -71,7 +55,7 @@ export default function VehicleCard({ vehicle, onClose }: Props) {
           </svg>
         </button>
       </div>
-      <Stops key={vehicle.id} vehicle={vehicle} />
+      <Stops key={vehicle.id} trip={trip} />
     </section>
   )
 }
