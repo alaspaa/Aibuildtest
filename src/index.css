@@ -35,21 +35,53 @@ main {
   height: 100%;
 }
 
-/* The map's own buttons are sized for a mouse. */
-.map .maplibregl-ctrl-group {
-  border-radius: 50%;
-  overflow: hidden;
+.near-me {
+  position: absolute;
+  right: max(0.75rem, env(safe-area-inset-right));
+  /* Above the map's credits. */
+  bottom: 2.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding: 0 1.125rem 0 0.875rem;
+  border: 0;
+  border-radius: 1.5rem;
+  background: var(--surface);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 30%);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  touch-action: manipulation;
 }
 
-.map .maplibregl-ctrl-group button {
-  width: 3rem;
-  height: 3rem;
+.near-me svg {
+  width: 1.25rem;
+  fill: currentColor;
 }
 
 /* The map stays light in dark mode, so its controls do too. */
 .map {
   color-scheme: light;
   color: #1b2126;
+}
+
+.hint {
+  position: absolute;
+  top: calc(0.75rem + env(safe-area-inset-top));
+  right: max(0.75rem, env(safe-area-inset-right));
+  left: max(0.75rem, env(safe-area-inset-left));
+  max-width: 28rem;
+  margin: 0;
+  padding: 0.75rem;
+  border-radius: 0.875rem;
+  background: var(--surface);
+  border: 0;
+  box-shadow: 0 2px 12px rgb(0 0 0 / 25%);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  touch-action: manipulation;
 }
 
 /* Over the top of the map, so that opening it does not move the map. */

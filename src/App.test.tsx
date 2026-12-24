@@ -1,10 +1,12 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { ComponentProps } from 'react'
+import type { ComponentProps, RefObject } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from './App.tsx'
 import type LiveMap from './LiveMap.tsx'
+import type { MapHandle } from './LiveMap.tsx'
 import type { RouteData } from './route.ts'
+import type { LocationState } from './userLocation.ts'
 import type { Vehicle } from './vehicles.ts'
 
 type MapProps = ComponentProps<typeof LiveMap>
@@ -44,16 +46,51 @@ function select(vehicle: Vehicle) {
   })
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  localStorage.clear()
+})
 
-test('shows every type and line at first', () => {
+const ALL = ['bus', 'tram', 'metro', 'train', 'ferry']
+const locate = (state: LocationState) => act(() => mapProps().onLocation(state))
+
+test('loads no vehicles without a location or a choice, and says what to do', async () => {
   render(<App />)
-  expect(mapProps().modes).toEqual(['bus', 'tram', 'metro', 'train', 'ferry'])
-  expect(mapProps().lines).toEqual([])
+  expect(mapProps().modes).toEqual([])
+  expect(screen.queryByText(/Choose a vehicle type/)).not.toBeInTheDocument()
+
+  locate('none')
+  expect(mapProps().modes).toEqual([])
+  expect(screen.getByText(/Choose a vehicle type/)).toBeInTheDocument()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Tram' }))
+  expect(mapProps().modes).toEqual(['tram'])
+  expect(screen.queryByText(/Choose a vehicle type/)).not.toBeInTheDocument()
+})
+
+test('goes to the user from the button and from the hint', async () => {
+  render(<App />)
+  const nearMe = vi.fn()
+  ;(mapProps().ref as RefObject<MapHandle>).current = { nearMe }
+  locate('none')
+
+  await userEvent.click(screen.getByRole('button', { name: 'Near me' }))
+  await userEvent.click(screen.getByRole('button', { name: /tap here/ }))
+  expect(nearMe).toHaveBeenCalledTimes(2)
+
+  locate('searching')
+  expect(screen.getByRole('button', { name: 'Finding you…' })).toBeInTheDocument()
+})
+
+test('shows every type once there is a location', () => {
+  render(<App />)
+  locate('here')
+  expect(mapProps().modes).toEqual(ALL)
 })
 
 test('turns a vehicle type off and on', async () => {
   render(<App />)
+  locate('here')
   const bus = screen.getByRole('button', { name: 'Bus' })
 
   await userEvent.click(bus)
@@ -64,10 +101,36 @@ test('turns a vehicle type off and on', async () => {
   expect(mapProps().modes).toContain('bus')
 })
 
+test('remembers the chosen types, also when there is a location', async () => {
+  const { unmount } = render(<App />)
+  await userEvent.click(screen.getByRole('button', { name: 'Metro' }))
+  unmount()
+
+  render(<App />)
+  expect(mapProps().modes).toEqual(['metro'])
+  locate('here')
+  expect(mapProps().modes).toEqual(['metro'])
+})
+
+test('forgets the choice when every type was turned off', async () => {
+  const { unmount } = render(<App />)
+  await userEvent.click(screen.getByRole('button', { name: 'Metro' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Metro' }))
+  locate('here')
+  expect(mapProps().modes).toEqual([])
+  unmount()
+
+  render(<App />)
+  locate('here')
+  expect(mapProps().modes).toEqual(ALL)
+})
+
 test('passes typed lines to the map', async () => {
   render(<App />)
   await userEvent.type(screen.getByRole('searchbox', { name: 'Lines' }), '7, m1')
   expect(mapProps().lines).toEqual(['7', 'M1'])
+  // A line is a choice too, so its vehicles are loaded.
+  expect(mapProps().modes).toEqual(ALL)
 })
 
 test('shows the connection, the count and location problems', () => {

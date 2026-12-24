@@ -1,11 +1,14 @@
-import { useEffect, useRef } from 'react'
-import { AttributionControl, GeolocateControl, Map, setWorkerUrl } from 'maplibre-gl'
+import { useEffect, useImperativeHandle, useRef } from 'react'
+import type { Ref } from 'react'
+import { AttributionControl, Map, setWorkerUrl } from 'maplibre-gl'
 import type { GeoJSONSource, StyleSpecification } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { openFeed } from './feed.ts'
 import type { Feed } from './feed.ts'
 import type { TripAhead } from './route.ts'
+import { trackUser } from './userLocation.ts'
+import type { LocationState } from './userLocation.ts'
 import { isInside, isShown, MODES, parseVehicle, topicsFor, vehicleTopic } from './vehicles.ts'
 import type { Bounds, Mode, Vehicle } from './vehicles.ts'
 import { isInHslArea, loadView, placeIfAllowed, saveView } from './view.ts'
@@ -39,7 +42,10 @@ const HEADING_STEP = 30
 
 export type MapStatus = { connected: boolean; count: number; selected: Vehicle | null }
 
+export type MapHandle = { nearMe: () => void }
+
 type Props = {
+  ref: Ref<MapHandle>
   modes: readonly Mode[]
   lines: readonly string[]
   selectedId: string | null
@@ -47,6 +53,7 @@ type Props = {
   trip: TripAhead | null
   onSelect: (id: string | null) => void
   onStatus: (status: MapStatus) => void
+  onLocation: (state: LocationState) => void
   onProblem: (problem: string) => void
 }
 
@@ -112,12 +119,14 @@ function boundsOf(map: Map): Bounds {
 }
 
 export default function LiveMap({
+  ref,
   modes,
   lines,
   selectedId,
   trip,
   onSelect,
   onStatus,
+  onLocation,
   onProblem,
 }: Props) {
   const container = useRef<HTMLDivElement>(null)
@@ -125,6 +134,8 @@ export default function LiveMap({
   const refresh = useRef(() => {})
   const tripRef = useRef(trip)
   const refreshTrip = useRef(() => {})
+  const nearMe = useRef(() => {})
+  useImperativeHandle(ref, () => ({ nearMe: () => nearMe.current() }), [])
 
   useEffect(() => {
     const { zoom, ...center } = loadView()
@@ -146,30 +157,24 @@ export default function LiveMap({
       }),
       'bottom-left',
     )
-    const locate = new GeolocateControl({
-      positionOptions: { enableHighAccuracy: true },
-      fitBoundsOptions: { maxZoom: 15 },
-      trackUserLocation: true,
-    })
-    locate.on('geolocate', () => onProblem(''))
-    locate.on('error', (error) =>
-      onProblem(
-        error.code === 1
-          ? 'Allow location access for this site in your browser to see what is near you.'
-          : 'Your location could not be found. Try again in a moment.',
-      ),
-    )
-    map.addControl(locate, 'bottom-right')
+    map.on('dragstart', () => onProblem(''))
+
+    const user = trackUser(map, { onState: onLocation, onProblem })
+    nearMe.current = user.nearMe
 
     // Opens at the user's place, unless they have started using the map by then.
+    let removed = false
     let inUse = false
     const markInUse = () => {
       inUse = true
     }
-    locate.on('trackuserlocationstart', markInUse)
     map.getCanvasContainer().addEventListener('pointerdown', markInUse, { once: true })
     placeIfAllowed().then((place) => {
-      if (place && isInHslArea(place) && !inUse) locate.trigger()
+      if (removed) return
+      if (!place) onLocation('none')
+      else if (!isInHslArea(place)) onLocation('elsewhere')
+      else if (inUse) user.start()
+      else user.nearMe()
     })
 
     const vehicles = new globalThis.Map<string, Vehicle>()
@@ -361,13 +366,14 @@ export default function LiveMap({
     const timer = setInterval(draw, REDRAW_MS)
 
     return () => {
-      markInUse()
+      removed = true
+      user.stop()
       clearInterval(timer)
       document.removeEventListener('visibilitychange', connectWhenVisible)
       feed?.close()
       map.remove()
     }
-  }, [onSelect, onStatus, onProblem])
+  }, [onSelect, onStatus, onLocation, onProblem])
 
   useEffect(() => {
     view.current = { modes, lines, selectedId }
