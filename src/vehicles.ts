@@ -89,7 +89,10 @@ export function isShown(vehicle: Vehicle, modes: readonly Mode[], lines: readonl
   )
 }
 
-export function isInside({ lat, lng }: Vehicle, { west, south, east, north }: Bounds) {
+export function isInside(
+  { lat, lng }: { lat: number; lng: number },
+  { west, south, east, north }: Bounds,
+) {
   return lat >= south && lat <= north && lng >= west && lng <= east
 }
 

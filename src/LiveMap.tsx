@@ -8,6 +8,7 @@ import type { Feed } from './feed.ts'
 import type { TripAhead } from './route.ts'
 import { isInside, isShown, MODES, parseVehicle, topicsFor, vehicleTopic } from './vehicles.ts'
 import type { Bounds, Mode, Vehicle } from './vehicles.ts'
+import { isInHslArea, loadView, placeIfAllowed, saveView } from './view.ts'
 
 setWorkerUrl(workerUrl)
 
@@ -26,7 +27,6 @@ const MAP_STYLE: StyleSpecification = {
   // Muted, so that the vehicles stand out.
   layers: [{ id: 'osm', type: 'raster', source: 'osm', paint: { 'raster-saturation': -0.6 } }],
 }
-const HELSINKI: [number, number] = [24.9414, 60.1712]
 const REDRAW_MS = 1000
 /** How far from a marker's centre a tap still counts, in pixels. */
 const TAP_PX = 24
@@ -127,11 +127,12 @@ export default function LiveMap({
   const refreshTrip = useRef(() => {})
 
   useEffect(() => {
+    const { zoom, ...center } = loadView()
     const map = new Map({
       container: container.current!,
       style: MAP_STYLE,
-      center: HELSINKI,
-      zoom: 13,
+      center,
+      zoom,
       minZoom: 8,
       attributionControl: false,
       dragRotate: false,
@@ -159,6 +160,17 @@ export default function LiveMap({
       ),
     )
     map.addControl(locate, 'bottom-right')
+
+    // Opens at the user's place, unless they have started using the map by then.
+    let inUse = false
+    const markInUse = () => {
+      inUse = true
+    }
+    locate.on('trackuserlocationstart', markInUse)
+    map.getCanvasContainer().addEventListener('pointerdown', markInUse, { once: true })
+    placeIfAllowed().then((place) => {
+      if (place && isInHslArea(place) && !inUse) locate.trigger()
+    })
 
     const vehicles = new globalThis.Map<string, Vehicle>()
     let feed: Feed | null = null
@@ -339,12 +351,17 @@ export default function LiveMap({
       onSelect(nearest)
     })
     map.on('moveend', follow)
+    map.on('moveend', () => {
+      const { lat, lng } = map.getCenter()
+      saveView({ lat, lng, zoom: map.getZoom() })
+    })
     map.on('error', ({ error }) => console.warn('Map:', error.message))
     document.addEventListener('visibilitychange', connectWhenVisible)
     connectWhenVisible()
     const timer = setInterval(draw, REDRAW_MS)
 
     return () => {
+      markInUse()
       clearInterval(timer)
       document.removeEventListener('visibilitychange', connectWhenVisible)
       feed?.close()
