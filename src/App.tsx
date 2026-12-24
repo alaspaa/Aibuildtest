@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
 import LiveMap from './LiveMap.tsx'
+import type { MapStatus } from './LiveMap.tsx'
+import VehicleCard from './VehicleCard.tsx'
 import { MODES, parseLines } from './vehicles.ts'
 import type { Mode } from './vehicles.ts'
 
@@ -8,7 +10,12 @@ const ALL_MODES = MODES.map(({ id }) => id)
 export default function App() {
   const [modes, setModes] = useState<Mode[]>(ALL_MODES)
   const [lineText, setLineText] = useState('')
-  const [status, setStatus] = useState({ connected: false, count: 0 })
+  const [status, setStatus] = useState<MapStatus>({
+    connected: false,
+    count: 0,
+    selected: null,
+  })
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [problem, setProblem] = useState('')
   const lines = useMemo(() => parseLines(lineText), [lineText])
 
@@ -24,7 +31,17 @@ export default function App() {
     <div className="app">
       <main>
         <h1 className="visually-hidden">Live HSL vehicle map</h1>
-        <LiveMap modes={modes} lines={lines} onStatus={setStatus} onProblem={setProblem} />
+        <LiveMap
+          modes={modes}
+          lines={lines}
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+          onStatus={setStatus}
+          onProblem={setProblem}
+        />
+        {status.selected && (
+          <VehicleCard vehicle={status.selected} onClose={() => setSelectedId(null)} />
+        )}
       </main>
 
       <footer>

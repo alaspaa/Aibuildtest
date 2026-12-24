@@ -15,6 +15,11 @@ export type Vehicle = {
   lat: number
   lng: number
   heading: number | null
+  destination: string
+  /** Metres per second. */
+  speed: number | null
+  /** Seconds behind schedule, negative when ahead. The metro does not report it. */
+  delay: number | null
   seenAt: number
 }
 
@@ -23,11 +28,11 @@ export type Bounds = { west: number; south: number; east: number; north: number 
 /** Reads one HFP vehicle position message. Returns null for anything that can't go on the map. */
 export function parseVehicle(topic: string, payload: string, now: number): Vehicle | null {
   // /hfp/v2/journey/ongoing/vp/<mode>/<operator>/<vehicle>/...
-  const [, , , , , , topicMode, operator, vehicle] = topic.split('/')
+  const [, , , , , , topicMode, operator, vehicle, , , destination = ''] = topic.split('/')
   const mode = MODES.find(({ topics }) => (topics as readonly string[]).includes(topicMode))
   if (!mode) return null
   try {
-    const { desi, lat, long, hdg } = JSON.parse(payload).VP
+    const { desi, lat, long, hdg, spd, dl } = JSON.parse(payload).VP
     if (typeof lat !== 'number' || typeof long !== 'number') return null
     return {
       id: `${operator}/${vehicle}`,
@@ -36,6 +41,10 @@ export function parseVehicle(topic: string, payload: string, now: number): Vehic
       lat,
       lng: long,
       heading: typeof hdg === 'number' ? hdg : null,
+      destination,
+      speed: typeof spd === 'number' ? spd : null,
+      // The feed counts the other way: its negative numbers mean late.
+      delay: typeof dl === 'number' ? 0 - dl : null,
       seenAt: now,
     }
   } catch {
@@ -49,6 +58,14 @@ export function parseLines(text: string): string[] {
     .toUpperCase()
     .split(/[\s,]+/)
     .filter(Boolean)
+}
+
+export function describeDelay(delay: number): string {
+  const minutes = Math.round(Math.abs(delay) / 60)
+  if (minutes === 0) return 'On time'
+  const amount =
+    minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`
+  return `${amount} ${delay > 0 ? 'late' : 'ahead of schedule'}`
 }
 
 export function isShown(vehicle: Vehicle, modes: readonly Mode[], lines: readonly string[]) {

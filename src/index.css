@@ -25,6 +25,7 @@ body {
 }
 
 main {
+  position: relative;
   flex: 1;
   min-height: 0;
 }
@@ -48,6 +49,70 @@ main {
 .map {
   color-scheme: light;
   color: #1b2126;
+}
+
+/* Over the top of the map, so that opening it does not move the map. */
+.card {
+  position: absolute;
+  top: calc(0.75rem + env(safe-area-inset-top));
+  right: max(0.75rem, env(safe-area-inset-right));
+  left: max(0.75rem, env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: 28rem;
+  padding: 0.5rem 0 0.5rem 0.75rem;
+  border-radius: 0.875rem;
+  background: var(--surface);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 25%);
+}
+
+.card strong {
+  min-width: 3rem;
+  padding: 0.375rem 0.5rem;
+  border-radius: 0.5rem;
+  background: var(--mode);
+  color: #ffffff;
+  text-align: center;
+}
+
+.card div {
+  flex: 1;
+  min-width: 0;
+}
+
+.card p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.card .destination {
+  font-weight: 600;
+}
+
+.card .details {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.card button {
+  width: 3rem;
+  height: 3rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  touch-action: manipulation;
+}
+
+.card svg {
+  display: block;
+  width: 1.25rem;
+  margin: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
 }
 
 footer {

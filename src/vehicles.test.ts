@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'vitest'
-import { isShown, MODES, parseLines, parseVehicle, topicsFor } from './vehicles.ts'
+import { describeDelay, isShown, MODES, parseLines, parseVehicle, topicsFor } from './vehicles.ts'
 import type { Mode } from './vehicles.ts'
 
 const ALL: Mode[] = MODES.map(({ id }) => id)
 const topic = (mode: string) =>
   `/hfp/v2/journey/ongoing/vp/${mode}/0018/00423/2550/1/Westendinas./10:42/1465101/5/60;24/19/74/11/`
 const position = (fields: object) =>
-  JSON.stringify({ VP: { desi: '550', lat: 60.171, long: 24.941, hdg: 90, ...fields } })
+  JSON.stringify({ VP: { desi: '550', lat: 60.171, long: 24.941, hdg: 90, spd: 10, dl: -130, ...fields } })
 
 describe('parseVehicle', () => {
   test('reads a position', () => {
@@ -17,8 +17,16 @@ describe('parseVehicle', () => {
       lat: 60.171,
       lng: 24.941,
       heading: 90,
+      destination: 'Westendinas.',
+      speed: 10,
+      delay: 130,
       seenAt: 5,
     })
+  })
+
+  test('leaves out what the vehicle does not report', () => {
+    const metro = parseVehicle(topic('metro'), position({ dl: null, spd: null, hdg: null }), 0)
+    expect(metro).toMatchObject({ delay: null, speed: null, heading: null })
   })
 
   test('counts U-line buses as buses', () => {
@@ -33,6 +41,16 @@ describe('parseVehicle', () => {
   ])('skips %s', (_, topicName, payload) => {
     expect(parseVehicle(topicName, payload, 0)).toBeNull()
   })
+})
+
+test.each([
+  [0, 'On time'],
+  [-29, 'On time'],
+  [130, '2 min late'],
+  [-419, '7 min ahead of schedule'],
+  [7960, '2 h 13 min late'],
+])('describes a delay of %i seconds', (delay, text) => {
+  expect(describeDelay(delay)).toBe(text)
 })
 
 describe('filters', () => {

@@ -45,9 +45,36 @@ test('shows the connection, the count and location problems', () => {
   render(<App />)
   expect(screen.getByText('Connecting to HSL…')).toBeInTheDocument()
 
-  act(() => mapProps().onStatus({ connected: true, count: 1 }))
+  act(() => mapProps().onStatus({ connected: true, count: 1, selected: null }))
   expect(screen.getByText('1 vehicle in view')).toBeInTheDocument()
 
   act(() => mapProps().onProblem('No location'))
   expect(screen.getByRole('alert')).toHaveTextContent('No location')
+})
+
+test('shows the tapped vehicle and closes its card', async () => {
+  render(<App />)
+  const tram = {
+    id: '0040/00420',
+    mode: 'tram' as const,
+    line: '9',
+    lat: 60.17,
+    lng: 24.94,
+    heading: 0,
+    destination: 'Ilmala',
+    speed: 10,
+    delay: 130,
+    seenAt: 0,
+  }
+  act(() => {
+    mapProps().onSelect(tram.id)
+    mapProps().onStatus({ connected: true, count: 1, selected: tram })
+  })
+  expect(mapProps().selectedId).toBe(tram.id)
+  const card = screen.getByRole('region', { name: 'Selected vehicle' })
+  expect(card).toHaveTextContent('Ilmala')
+  expect(card).toHaveTextContent('Tram · 2 min late · 36 km/h')
+
+  await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+  expect(mapProps().selectedId).toBeNull()
 })

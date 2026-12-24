@@ -27,6 +27,8 @@ const MAP_STYLE: StyleSpecification = {
 }
 const HELSINKI: [number, number] = [24.9414, 60.1712]
 const REDRAW_MS = 1000
+/** How far from a marker's centre a tap still counts, in pixels. */
+const TAP_PX = 24
 const STALE_MS = 2 * 60 * 1000
 const MARKER_PX = 44
 const IMAGE_SCALE = 2
@@ -34,11 +36,13 @@ const LABEL_ZOOM = 12
 /** Degrees. Coarse, to limit how many marker images are kept. */
 const HEADING_STEP = 30
 
-export type MapStatus = { connected: boolean; count: number }
+export type MapStatus = { connected: boolean; count: number; selected: Vehicle | null }
 
 type Props = {
   modes: readonly Mode[]
   lines: readonly string[]
+  selectedId: string | null
+  onSelect: (id: string | null) => void
   onStatus: (status: MapStatus) => void
   onProblem: (problem: string) => void
 }
@@ -104,9 +108,16 @@ function boundsOf(map: Map): Bounds {
   }
 }
 
-export default function LiveMap({ modes, lines, onStatus, onProblem }: Props) {
+export default function LiveMap({
+  modes,
+  lines,
+  selectedId,
+  onSelect,
+  onStatus,
+  onProblem,
+}: Props) {
   const container = useRef<HTMLDivElement>(null)
-  const filters = useRef({ modes, lines })
+  const view = useRef({ modes, lines, selectedId })
   const refresh = useRef(() => {})
 
   useEffect(() => {
@@ -152,12 +163,14 @@ export default function LiveMap({ modes, lines, onStatus, onProblem }: Props) {
       const now = Date.now()
       const bounds = boundsOf(map)
       const shown: Vehicle[] = []
+      let selected: Vehicle | null = null
       let count = 0
       for (const vehicle of vehicles.values()) {
         if (now - vehicle.seenAt > STALE_MS) {
           vehicles.delete(vehicle.id)
-        } else if (isShown(vehicle, filters.current.modes, filters.current.lines)) {
+        } else if (isShown(vehicle, view.current.modes, view.current.lines)) {
           shown.push(vehicle)
+          if (vehicle.id === view.current.selectedId) selected = vehicle
           if (isInside(vehicle, bounds)) count++
         }
       }
@@ -166,10 +179,14 @@ export default function LiveMap({ modes, lines, onStatus, onProblem }: Props) {
         features: shown.map((vehicle) => ({
           type: 'Feature',
           geometry: { type: 'Point', coordinates: [vehicle.lng, vehicle.lat] },
-          properties: { icon: markerFor(map, vehicle) },
+          properties: {
+            id: vehicle.id,
+            icon: markerFor(map, vehicle),
+            selected: vehicle === selected,
+          },
         })),
       })
-      onStatus({ connected, count })
+      onStatus({ connected, count, selected })
     }
 
     function follow() {
@@ -178,7 +195,7 @@ export default function LiveMap({ modes, lines, onStatus, onProblem }: Props) {
       for (const vehicle of vehicles.values()) {
         if (!isInside(vehicle, bounds)) vehicles.delete(vehicle.id)
       }
-      feed?.setTopics(topicsFor(bounds, filters.current.modes))
+      feed?.setTopics(topicsFor(bounds, view.current.modes))
       draw()
     }
     refresh.current = follow
@@ -217,10 +234,42 @@ export default function LiveMap({ modes, lines, onStatus, onProblem }: Props) {
         layout: {
           'icon-image': ['get', 'icon'],
           'icon-allow-overlap': true,
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.4, 13, 1],
+          'icon-size': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            10,
+            ['case', ['get', 'selected'], 1, 0.4],
+            13,
+            ['case', ['get', 'selected'], 1.5, 1],
+          ],
+          // Keeps the selected vehicle on top.
+          'symbol-sort-key': ['case', ['get', 'selected'], 1, 0],
         },
       })
       draw()
+    })
+    map.on('click', ({ point }) => {
+      if (!map.getLayer('vehicles')) return
+      const near = map.queryRenderedFeatures(
+        [
+          [point.x - TAP_PX, point.y - TAP_PX],
+          [point.x + TAP_PX, point.y + TAP_PX],
+        ],
+        { layers: ['vehicles'] },
+      )
+      let nearest: string | null = null
+      let nearestDistance = TAP_PX
+      for (const { properties } of near) {
+        const vehicle = vehicles.get(properties.id)
+        if (!vehicle) continue
+        const distance = map.project([vehicle.lng, vehicle.lat]).dist(point)
+        if (distance <= nearestDistance) {
+          nearest = vehicle.id
+          nearestDistance = distance
+        }
+      }
+      onSelect(nearest)
     })
     map.on('moveend', follow)
     map.on('error', ({ error }) => console.warn('Map:', error.message))
@@ -234,12 +283,12 @@ export default function LiveMap({ modes, lines, onStatus, onProblem }: Props) {
       feed?.close()
       map.remove()
     }
-  }, [onStatus, onProblem])
+  }, [onSelect, onStatus, onProblem])
 
   useEffect(() => {
-    filters.current = { modes, lines }
+    view.current = { modes, lines, selectedId }
     refresh.current()
-  }, [modes, lines])
+  }, [modes, lines, selectedId])
 
   return <div ref={container} className="map" />
 }
