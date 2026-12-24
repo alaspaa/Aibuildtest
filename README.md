@@ -1,8 +1,14 @@
 # Tracker
 
-A small React app made for phones. Entries are saved in the browser on your device and are not sent anywhere.
+A live map of Helsinki region (HSL) buses, trams, metro, trains and ferries, made for phones. It is a personal project and not an HSL product.
 
 Live at https://alaspaa.github.io/Aibuildtest/
+
+## Data
+
+- Vehicle positions come from HSL's open [high-frequency positioning feed](https://digitransit.fi/en/developers/apis/5-realtime-api/vehicle-positions/high-frequency-positioning/), licensed under CC BY 4.0. The browser connects to it directly, without a key.
+- The background map comes from [OpenStreetMap](https://www.openstreetmap.org/copyright)'s own tile server, under its [tile usage policy](https://operations.osmfoundation.org/policies/tiles/).
+- "Near me" uses your location only inside your browser.
 
 ## Publishing
 

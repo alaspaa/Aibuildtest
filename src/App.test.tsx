@@ -1,67 +1,53 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, expect, test, vi } from 'vitest'
+import type { ComponentProps } from 'react'
+import { expect, test, vi } from 'vitest'
 import App from './App.tsx'
+import type LiveMap from './LiveMap.tsx'
 
-afterEach(() => vi.restoreAllMocks())
+type MapProps = ComponentProps<typeof LiveMap>
 
-async function addEntry(text: string) {
-  await userEvent.type(screen.getByRole('textbox', { name: 'New entry' }), text)
-  await userEvent.click(screen.getByRole('button', { name: 'Add' }))
-}
+// The map needs WebGL, which the test browser does not have.
+const map = vi.hoisted(() => ({ props: null as unknown }))
+vi.mock('./LiveMap.tsx', () => ({
+  default: (props: unknown) => {
+    map.props = props
+    return null
+  },
+}))
+const mapProps = () => map.props as MapProps
 
-test('adds an entry and clears the field', async () => {
+test('shows every type and line at first', () => {
   render(<App />)
-  await addEntry('  Ran 5 km ')
-
-  expect(screen.getByRole('listitem')).toHaveTextContent('Ran 5 km')
-  expect(screen.getByRole('textbox', { name: 'New entry' })).toHaveValue('')
+  expect(mapProps().modes).toEqual(['bus', 'tram', 'metro', 'train', 'ferry'])
+  expect(mapProps().lines).toEqual([])
 })
 
-test('does not add a blank entry', async () => {
+test('turns a vehicle type off and on', async () => {
   render(<App />)
-  await userEvent.type(screen.getByRole('textbox', { name: 'New entry' }), '   {Enter}')
+  const bus = screen.getByRole('button', { name: 'Bus' })
 
-  expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled()
-  expect(screen.queryByRole('listitem')).not.toBeInTheDocument()
+  await userEvent.click(bus)
+  expect(bus).toHaveAttribute('aria-pressed', 'false')
+  expect(mapProps().modes).not.toContain('bus')
+
+  await userEvent.click(bus)
+  expect(mapProps().modes).toContain('bus')
 })
 
-test('keeps entries after a reload, newest first', async () => {
-  const { unmount } = render(<App />)
-  await addEntry('First')
-  await addEntry('Second')
-  unmount()
+test('passes typed lines to the map', async () => {
   render(<App />)
-
-  const items = screen.getAllByRole('listitem')
-  expect(items).toHaveLength(2)
-  expect(items[0]).toHaveTextContent('Second')
-  expect(items[1]).toHaveTextContent('First')
+  await userEvent.type(screen.getByRole('searchbox', { name: 'Lines' }), '7, m1')
+  expect(mapProps().lines).toEqual(['7', 'M1'])
 })
 
-test('deletes an entry and brings it back with undo', async () => {
+test('shows the connection, the count and location problems', () => {
   render(<App />)
-  await addEntry('Coffee')
-  await userEvent.click(screen.getByRole('button', { name: 'Delete Coffee' }))
-  expect(screen.queryByText('Coffee')).not.toBeInTheDocument()
+  expect(screen.getByText('Connecting to HSL…')).toBeInTheDocument()
 
-  await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
-  expect(screen.getByText('Coffee')).toBeInTheDocument()
-})
+  act(() => mapProps().onStatus({ connected: true, count: 1 }))
+  expect(screen.getByText('1 vehicle in view')).toBeInTheDocument()
 
-test('starts empty when the saved data is damaged', () => {
-  localStorage.setItem('tracker.entries', '{not json')
-  render(<App />)
-
-  expect(screen.getByText(/Nothing here yet/)).toBeInTheDocument()
-})
-
-test('says so when the browser cannot save', async () => {
-  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-    throw new DOMException('full', 'QuotaExceededError')
-  })
-  render(<App />)
-  await addEntry('Coffee')
-
-  expect(screen.getByRole('alert')).toHaveTextContent('could not save')
+  act(() => mapProps().onProblem('No location'))
+  expect(screen.getByRole('alert')).toHaveTextContent('No location')
 })

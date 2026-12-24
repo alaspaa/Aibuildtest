@@ -1,0 +1,114 @@
+export const MODES = [
+  { id: 'bus', label: 'Bus', color: '#007ac9', topics: ['bus', 'ubus'] },
+  { id: 'tram', label: 'Tram', color: '#00805a', topics: ['tram'] },
+  { id: 'metro', label: 'Metro', color: '#ca4000', topics: ['metro'] },
+  { id: 'train', label: 'Train', color: '#8c4799', topics: ['train'] },
+  { id: 'ferry', label: 'Ferry', color: '#00707f', topics: ['ferry'] },
+] as const
+
+export type Mode = (typeof MODES)[number]['id']
+
+export type Vehicle = {
+  id: string
+  mode: Mode
+  line: string
+  lat: number
+  lng: number
+  heading: number | null
+  seenAt: number
+}
+
+export type Bounds = { west: number; south: number; east: number; north: number }
+
+/** Reads one HFP vehicle position message. Returns null for anything that can't go on the map. */
+export function parseVehicle(topic: string, payload: string, now: number): Vehicle | null {
+  // /hfp/v2/journey/ongoing/vp/<mode>/<operator>/<vehicle>/...
+  const [, , , , , , topicMode, operator, vehicle] = topic.split('/')
+  const mode = MODES.find(({ topics }) => (topics as readonly string[]).includes(topicMode))
+  if (!mode) return null
+  try {
+    const { desi, lat, long, hdg } = JSON.parse(payload).VP
+    if (typeof lat !== 'number' || typeof long !== 'number') return null
+    return {
+      id: `${operator}/${vehicle}`,
+      mode: mode.id,
+      line: String(desi ?? ''),
+      lat,
+      lng: long,
+      heading: typeof hdg === 'number' ? hdg : null,
+      seenAt: now,
+    }
+  } catch {
+    return null
+  }
+}
+
+/** "7, m1" becomes ["7", "M1"]. An empty list means every line. */
+export function parseLines(text: string): string[] {
+  return text
+    .toUpperCase()
+    .split(/[\s,]+/)
+    .filter(Boolean)
+}
+
+export function isShown(vehicle: Vehicle, modes: readonly Mode[], lines: readonly string[]) {
+  return (
+    modes.includes(vehicle.mode) &&
+    (lines.length === 0 || lines.includes(vehicle.line.toUpperCase()))
+  )
+}
+
+export function isInside({ lat, lng }: Vehicle, { west, south, east, north }: Bounds) {
+  return lat >= south && lat <= north && lng >= west && lng <= east
+}
+
+const MAX_SMALL_CELLS = 30
+const MAX_LARGE_CELLS = 9
+/** Skips messages about moves under roughly 100 metres, which are most of the traffic. */
+const LARGE_MOVES = ['0', '1', '2', '3']
+
+/**
+ * The feed's geohash: whole degrees, then one level per decimal holding a digit of each.
+ * Latitude 60.17 and longitude 24.94 are "60;24/19/74".
+ */
+function cells(bounds: Bounds, decimals: 1 | 2, max: number): string[] | null {
+  const scale = 10 ** decimals
+  const south = Math.floor(bounds.south * scale)
+  const north = Math.floor(bounds.north * scale)
+  const west = Math.floor(bounds.west * scale)
+  const east = Math.floor(bounds.east * scale)
+  if ((north - south + 1) * (east - west + 1) > max) return null
+
+  const result: string[] = []
+  for (let lat = south; lat <= north; lat++) {
+    for (let lng = west; lng <= east; lng++) {
+      const latDigits = String(lat % scale).padStart(decimals, '0')
+      const lngDigits = String(lng % scale).padStart(decimals, '0')
+      const pairs = [...latDigits].map((digit, i) => digit + lngDigits[i])
+      result.push([`${Math.floor(lat / scale)};${Math.floor(lng / scale)}`, ...pairs].join('/'))
+    }
+  }
+  return result
+}
+
+/**
+ * Subscribes only to what the screen shows, to save the phone's data and battery.
+ * Zoomed in, every update is received. Zoomed out, only moves large enough to notice.
+ */
+export function topicsFor(bounds: Bounds, modes: readonly Mode[]): string[] {
+  const small = cells(bounds, 2, MAX_SMALL_CELLS)
+  const areas = small ?? cells(bounds, 1, MAX_LARGE_CELLS)
+  const levels = small ? ['+'] : LARGE_MOVES
+  const modeTopics =
+    modes.length === MODES.length
+      ? ['+']
+      : MODES.filter(({ id }) => modes.includes(id)).flatMap(({ topics }) => [...topics])
+
+  return modeTopics.flatMap((mode) =>
+    levels.flatMap((level) => {
+      // Operator, vehicle, route, direction, headsign, start time and next stop can be anything.
+      const prefix = `/hfp/v2/journey/ongoing/vp/${mode}/+/+/+/+/+/+/+/${level}`
+      return areas ? areas.map((area) => `${prefix}/${area}/#`) : [`${prefix}/#`]
+    }),
+  )
+}

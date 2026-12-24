@@ -1,0 +1,85 @@
+import { describe, expect, test } from 'vitest'
+import { isShown, MODES, parseLines, parseVehicle, topicsFor } from './vehicles.ts'
+import type { Mode } from './vehicles.ts'
+
+const ALL: Mode[] = MODES.map(({ id }) => id)
+const topic = (mode: string) =>
+  `/hfp/v2/journey/ongoing/vp/${mode}/0018/00423/2550/1/Westendinas./10:42/1465101/5/60;24/19/74/11/`
+const position = (fields: object) =>
+  JSON.stringify({ VP: { desi: '550', lat: 60.171, long: 24.941, hdg: 90, ...fields } })
+
+describe('parseVehicle', () => {
+  test('reads a position', () => {
+    expect(parseVehicle(topic('bus'), position({}), 5)).toEqual({
+      id: '0018/00423',
+      mode: 'bus',
+      line: '550',
+      lat: 60.171,
+      lng: 24.941,
+      heading: 90,
+      seenAt: 5,
+    })
+  })
+
+  test('counts U-line buses as buses', () => {
+    expect(parseVehicle(topic('ubus'), position({}), 0)?.mode).toBe('bus')
+  })
+
+  test.each([
+    ['no coordinates', topic('bus'), position({ lat: null, long: null })],
+    ['an unknown vehicle type', topic('robot'), position({})],
+    ['a damaged message', topic('bus'), '{"VP":'],
+    ['another event', topic('bus'), '{"DEP":{}}'],
+  ])('skips %s', (_, topicName, payload) => {
+    expect(parseVehicle(topicName, payload, 0)).toBeNull()
+  })
+})
+
+describe('filters', () => {
+  const metro = parseVehicle(topic('metro'), position({ desi: 'M1' }), 0)!
+
+  test('splits lines on commas and spaces', () => {
+    expect(parseLines(' 7, m1  550,')).toEqual(['7', 'M1', '550'])
+  })
+
+  test('needs both the type and the line to match', () => {
+    expect(isShown(metro, ALL, [])).toBe(true)
+    expect(isShown(metro, ALL, ['M1'])).toBe(true)
+    expect(isShown(metro, ALL, ['M'])).toBe(false)
+    expect(isShown(metro, ['bus'], [])).toBe(false)
+  })
+})
+
+describe('topicsFor', () => {
+  const street = { west: 24.938, south: 60.172, east: 24.941, north: 60.174 }
+  const city = { west: 24.88, south: 60.12, east: 25.02, north: 60.22 }
+  const region = { west: 24, south: 59.9, east: 25.6, north: 60.6 }
+
+  test('gets every update for the small area on screen when zoomed in', () => {
+    expect(topicsFor(street, ALL)).toEqual([
+      '/hfp/v2/journey/ongoing/vp/+/+/+/+/+/+/+/+/+/60;24/19/73/#',
+      '/hfp/v2/journey/ongoing/vp/+/+/+/+/+/+/+/+/+/60;24/19/74/#',
+    ])
+  })
+
+  test('gets only larger moves when zoomed out, across a whole degree', () => {
+    const topics = topicsFor(city, ALL)
+    expect(topics).toContain('/hfp/v2/journey/ongoing/vp/+/+/+/+/+/+/+/+/3/60;25/20/#')
+    expect(topics.some((name) => name.includes('/+/60;'))).toBe(false)
+    expect(topics).toHaveLength(6 * 4)
+  })
+
+  test('asks for the whole region when it is all in view', () => {
+    expect(topicsFor(region, ['tram'])).toEqual(
+      ['0', '1', '2', '3'].map(
+        (level) => `/hfp/v2/journey/ongoing/vp/tram/+/+/+/+/+/+/+/${level}/#`,
+      ),
+    )
+  })
+
+  test('asks only for the chosen types', () => {
+    const modes = topicsFor(street, ['bus']).map((name) => name.split('/')[6])
+    expect(new Set(modes)).toEqual(new Set(['bus', 'ubus']))
+    expect(topicsFor(street, [])).toEqual([])
+  })
+})

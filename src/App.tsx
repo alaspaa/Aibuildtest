@@ -1,106 +1,61 @@
-import { useState } from 'react'
-import type { FormEvent } from 'react'
-import { loadEntries, saveEntries } from './entries.ts'
-import type { Entry } from './entries.ts'
+import { useMemo, useState } from 'react'
+import LiveMap from './LiveMap.tsx'
+import { MODES, parseLines } from './vehicles.ts'
+import type { Mode } from './vehicles.ts'
 
-const timeFormat = new Intl.DateTimeFormat(undefined, {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-})
+const ALL_MODES = MODES.map(({ id }) => id)
 
 export default function App() {
-  const [entries, setEntries] = useState(loadEntries)
-  const [draft, setDraft] = useState('')
-  const [deleted, setDeleted] = useState<Entry | null>(null)
-  const [saveFailed, setSaveFailed] = useState(false)
+  const [modes, setModes] = useState<Mode[]>(ALL_MODES)
+  const [lineText, setLineText] = useState('')
+  const [status, setStatus] = useState({ connected: false, count: 0 })
+  const [problem, setProblem] = useState('')
+  const lines = useMemo(() => parseLines(lineText), [lineText])
 
-  function update(next: Entry[]) {
-    setEntries(next)
-    setSaveFailed(!saveEntries(next))
+  function toggle(mode: Mode) {
+    setModes(modes.includes(mode) ? modes.filter((id) => id !== mode) : [...modes, mode])
   }
 
-  function add(event: FormEvent) {
-    event.preventDefault()
-    const text = draft.trim()
-    if (!text) return
-    update([{ id: crypto.randomUUID(), text, createdAt: Date.now() }, ...entries])
-    setDraft('')
-    setDeleted(null)
-  }
-
-  function remove(entry: Entry) {
-    update(entries.filter(({ id }) => id !== entry.id))
-    setDeleted(entry)
-  }
-
-  function undo() {
-    if (!deleted) return
-    update([...entries, deleted].sort((a, b) => b.createdAt - a.createdAt))
-    setDeleted(null)
-  }
+  const statusText = status.connected
+    ? `${status.count} ${status.count === 1 ? 'vehicle' : 'vehicles'} in view`
+    : 'Connecting to HSL…'
 
   return (
     <div className="app">
-      <header>
-        <h1>Tracker</h1>
-      </header>
-
       <main>
-        {entries.length === 0 ? (
-          <p className="empty">Nothing here yet. Add your first entry below.</p>
-        ) : (
-          <ul>
-            {entries.map((entry) => (
-              <li key={entry.id}>
-                <div className="entry">
-                  <span>{entry.text}</span>
-                  <time dateTime={new Date(entry.createdAt).toISOString()}>
-                    {timeFormat.format(entry.createdAt)}
-                  </time>
-                </div>
-                <button
-                  type="button"
-                  className="delete"
-                  aria-label={`Delete ${entry.text}`}
-                  onClick={() => remove(entry)}
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M6 6l12 12M18 6L6 18" />
-                  </svg>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <h1 className="visually-hidden">Live HSL vehicle map</h1>
+        <LiveMap modes={modes} lines={lines} onStatus={setStatus} onProblem={setProblem} />
       </main>
 
       <footer>
-        {saveFailed && (
-          <p className="notice" role="alert">
-            Your browser could not save this. Changes will be lost when you close the page.
-          </p>
-        )}
-        {deleted && (
-          <div className="notice" role="status">
-            <span>Entry deleted</span>
-            <button type="button" onClick={undo}>
-              Undo
+        {problem && <p role="alert">{problem}</p>}
+        <div className="modes" role="group" aria-label="Vehicle types">
+          {MODES.map(({ id, label, color }) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={modes.includes(id)}
+              style={{ '--mode': color }}
+              onClick={() => toggle(id)}
+            >
+              {label}
             </button>
-          </div>
-        )}
-        <form onSubmit={add}>
+          ))}
+        </div>
+        <div className="lines">
           <input
-            aria-label="New entry"
-            placeholder="New entry"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
+            type="search"
+            aria-label="Lines"
+            placeholder="Lines, e.g. 7, 550"
+            value={lineText}
+            onChange={(event) => setLineText(event.target.value)}
             enterKeyHint="done"
+            onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
             autoComplete="off"
+            autoCapitalize="characters"
           />
-          <button type="submit" disabled={!draft.trim()}>
-            Add
-          </button>
-        </form>
+          <span className="status">{statusText}</span>
+        </div>
       </footer>
     </div>
   )
