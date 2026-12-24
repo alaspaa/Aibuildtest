@@ -7,7 +7,7 @@ Live at https://alaspaa.github.io/Aibuildtest/
 ## Data
 
 - Vehicle positions come from HSL's open [high-frequency positioning feed](https://digitransit.fi/en/developers/apis/5-realtime-api/vehicle-positions/high-frequency-positioning/), licensed under CC BY 4.0. The browser connects to it directly, without a key.
-- Stops and route paths come from HSL's [timetable package](https://www.hsl.fi/en/opendata) (GTFS), also CC BY 4.0. `npm run routes` turns it into one small file per route.
+- Stops, times and route paths come from HSL's [timetable package](https://www.hsl.fi/en/opendata) (GTFS), also CC BY 4.0. `npm run routes` turns it into one small file per route.
 - The background map comes from [OpenStreetMap](https://www.openstreetmap.org/copyright)'s own tile server, under its [tile usage policy](https://operations.osmfoundation.org/policies/tiles/).
 - "Near me" uses your location only inside your browser.
 

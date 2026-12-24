@@ -14,12 +14,24 @@ export type RouteData = {
     /** Kilometres along the path to each stop. */
     distances: number[]
     shape: string
-    /** Maps a start time to the days it runs, as one bit for each of the dates. */
-    starts: Record<string, number>
+    /** Lists of minutes from a trip's start to each stop. */
+    minutes: number[][]
+    /**
+     * Start time to the trips that leave then: the days they run, as one bit for each of
+     * the dates, and which list of minutes they keep to.
+     */
+    trips: Record<string, [days: number, minutes: number][]>
   }[]
 }
 
-export type Stop = { id: string; name: string; lat: number; lng: number }
+export type Stop = {
+  id: string
+  name: string
+  lat: number
+  lng: number
+  /** When the vehicle should be there, such as "09:22". Null when not known. */
+  time: string | null
+}
 
 /** What a vehicle has left of its trip. */
 export type TripAhead = {
@@ -30,7 +42,7 @@ export type TripAhead = {
 }
 
 async function fetchJson(file: string) {
-  const response = await fetch(`./routes/${encodeURIComponent(file)}`)
+  const response = await fetch(`./timetable/v1/${encodeURIComponent(file)}`)
   if (response.status === 404) return null
   if (!response.ok) throw new Error(`${file} answered ${response.status}`)
   return response.json()
@@ -93,6 +105,15 @@ function closestDistance(path: PathPoint[], { lat, lng }: Vehicle): number {
   return closest
 }
 
+/** The timetable's time, moved by how late or early the vehicle is now. */
+function estimate(start: string, minutes: number, delay: number): string {
+  const [hour, minute] = start.split(':').map(Number)
+  // Rounded down, because being early for a bus is better than missing it.
+  const total = Math.floor(hour * 60 + minute + minutes + delay / 60)
+  const ofDay = ((total % 1440) + 1440) % 1440
+  return [Math.floor(ofDay / 60), ofDay % 60].map((n) => String(n).padStart(2, '0')).join(':')
+}
+
 export function tripAhead(route: RouteData, vehicle: Vehicle): TripAhead {
   const { direction, start, day, nextStop } = vehicle
   if (!route.stops[nextStop]) return { stops: [], path: [] }
@@ -101,14 +122,20 @@ export function tripAhead(route: RouteData, vehicle: Vehicle): TripAhead {
   )
   // Trips on one route can take different ways, so look for this very trip first.
   const dayBit = route.dates.includes(day) ? 1 << route.dates.indexOf(day) : 0
-  const pattern =
-    candidates.find(({ starts }) => (starts[start] ?? 0) & dayBit) ?? candidates[0]
+  const findTrip = ({ trips }: RouteData['patterns'][number]) =>
+    trips[start]?.find(([days]) => days & dayBit)
+  const pattern = candidates.find(findTrip) ?? candidates[0]
 
   const next = pattern ? pattern.stops.indexOf(nextStop) : 0
   const ids = pattern ? pattern.stops.slice(next) : [nextStop]
-  const stops = ids.map((id) => {
+  const trip = pattern && findTrip(pattern)
+  const minutes = trip && pattern.minutes[trip[1]]
+  // A vehicle that waits at its first stop is early, but still leaves on time.
+  const delay = next === 0 ? Math.max(0, vehicle.delay ?? 0) : (vehicle.delay ?? 0)
+  const stops = ids.map((id, index) => {
     const [name, lat, lng] = route.stops[id]
-    return { id, name, lat, lng }
+    const time = minutes ? estimate(start, minutes[next + index], delay) : null
+    return { id, name, lat, lng, time }
   })
   if (!pattern) return { stops, path: [] }
 

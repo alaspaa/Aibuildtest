@@ -111,7 +111,8 @@ test('lists the stops ahead and drops them as they are passed', async () => {
         stops: ['a', 'b', 'c', 'd'],
         distances: [0, 1, 2, 3],
         shape: 'way',
-        starts: { '09:22': 1 },
+        minutes: [[0, 2, 4, 6]],
+        trips: { '09:22': [[1, 0]] },
       },
     ],
   }
@@ -126,8 +127,8 @@ test('lists the stops ahead and drops them as they are passed', async () => {
   await userEvent.click(screen.getByText('Simonkatu'))
   expect(list).toBeVisible()
   expect(within(list).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-    'Hakaniemi',
-    'Ilmala',
+    'Hakaniemi09:28',
+    'Ilmala09:30',
   ])
 
   select({ ...tram, nextStop: 'c' })

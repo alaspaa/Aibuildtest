@@ -1,4 +1,4 @@
-// Turns HSL's timetable package (GTFS) into one small file per route, with its stops and path,
+// Turns HSL's timetable package (GTFS) into one small file per route, with its stops, times and path,
 // and a file with all stops.
 // Usage: npm run routes [-- path/to/hsl.zip]. Without a path, the latest package is downloaded.
 // Needs the unzip command.
@@ -12,7 +12,9 @@ import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 
 const GTFS_URL = 'https://infopalvelut.storage.hsldev.com/gtfs/hsl.zip'
-const OUTPUT = 'public/routes'
+// Raise the version when the format changes, so that pages still open with the old code
+// find no files instead of files they can't read. src/route.ts has the same path.
+const OUTPUT = 'public/timetable/v1'
 /** Later timetables are left out, because they can hold stops that are not in use yet. */
 const DAYS_AHEAD = 7
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -148,13 +150,13 @@ async function buildRoutes(zip) {
   const routes = new Map()
   let tripId = null
   let trip = null
-  let start = ''
   let stops = []
 
   function finishTrip() {
     if (!trip || stops.length === 0) return
     stops.sort((a, b) => a[0] - b[0])
     const ids = stops.map(([, id]) => id)
+    const departures = stops.map(([, , , departure]) => departure)
     const key = `${trip.direction}|${ids}`
     if (!routes.has(trip.route)) routes.set(trip.route, new Map())
     const patterns = routes.get(trip.route)
@@ -165,11 +167,24 @@ async function buildRoutes(zip) {
         // How far along the path each stop is, in kilometres.
         distances: stops.map(([, , distance]) => distance),
         shape: trip.shape,
-        starts: {},
+        // Minutes from the trip's start to each stop. Many trips share the same ones.
+        minutes: [],
+        // Start time to the trips that leave then: the days they run and their minutes.
+        trips: {},
       })
     }
-    const { starts } = patterns.get(key)
-    starts[start] = (starts[start] ?? 0) | trip.days
+    const { minutes, trips } = patterns.get(key)
+    const taken = departures.map((departure) => departure - departures[0])
+    let index = minutes.findIndex((other) => other.every((value, i) => value === taken[i]))
+    if (index === -1) index = minutes.push(taken) - 1
+
+    // The timetable counts past 24:00, the live feed starts over from 00:00.
+    const pad = (number) => String(number).padStart(2, '0')
+    const start = `${pad(Math.floor(departures[0] / 60) % 24)}:${pad(departures[0] % 60)}`
+    trips[start] ??= []
+    const same = trips[start].find(([, other]) => other === index)
+    if (same) same[0] |= trip.days
+    else trips[start].push([trip.days, index])
   }
 
   await readTable(
@@ -182,11 +197,10 @@ async function buildRoutes(zip) {
         tripId = id
         trip = trips.get(id)
         stops = []
-        // The timetable counts past 24:00, the live feed starts over from 00:00.
-        const [hours, minutes] = departure.split(':')
-        start = `${String(Number(hours) % 24).padStart(2, '0')}:${minutes}`
       }
-      if (trip) stops.push([Number(sequence), stop, Number(distance)])
+      if (!trip) return
+      const [hours, minutes] = departure.split(':')
+      stops.push([Number(sequence), stop, Number(distance), Number(hours) * 60 + Number(minutes)])
     },
   )
   finishTrip()
@@ -211,7 +225,7 @@ async function buildRoutes(zip) {
 
   const files = [...routes].map(([route, patterns]) => {
     const sorted = [...patterns.values()].sort(
-      (a, b) => Object.keys(b.starts).length - Object.keys(a.starts).length,
+      (a, b) => Object.keys(b.trips).length - Object.keys(a.trips).length,
     )
     const used = new Set(sorted.flatMap(({ stops }) => stops))
     const stops = Object.fromEntries([...used].map((id) => [id, allStops.get(id)]))
@@ -233,7 +247,7 @@ try {
   const { files, allStops } = await buildRoutes(zip)
   if (files.length < MIN_ROUTES) throw new Error(`Only ${files.length} routes in the timetable`)
 
-  await rm(OUTPUT, { recursive: true, force: true })
+  await rm('public/timetable', { recursive: true, force: true })
   await mkdir(OUTPUT, { recursive: true })
   for (const [route, data] of files) {
     await writeFile(join(OUTPUT, `${route}.json`), JSON.stringify(data))

@@ -26,21 +26,24 @@ const route: RouteData = {
       stops: ['a', 'b', 'c', 'd'],
       distances: [0, 1, 2, 3],
       shape: 'street',
-      starts: { '09:22': 0b01, '09:32': 0b11 },
+      minutes: [[0, 2, 4, 6]],
+      trips: { '09:22': [[0b01, 0]], '09:32': [[0b11, 0]] },
     },
     {
       direction: 1,
       stops: ['a', 'b', 'x', 'd'],
       distances: [0, 1, 3, 5],
       shape: 'detour',
-      starts: { '09:22': 0b10 },
+      minutes: [[0, 2, 6, 9], [0, 3, 8, 12]],
+      trips: { '09:22': [[0b01, 0], [0b10, 1]], '23:55': [[0b10, 1]] },
     },
     {
       direction: 2,
       stops: ['d', 'c', 'b', 'a'],
       distances: [0, 1, 2, 3],
       shape: 'back',
-      starts: { '09:22': 0b11 },
+      minutes: [[0, 2, 4, 6]],
+      trips: { '09:22': [[0b11, 0]] },
     },
   ],
 }
@@ -51,6 +54,7 @@ const trip = {
   nextStop: 'b',
   lat: 60.0001,
   lng: 24.005,
+  delay: 0,
 }
 const ahead = (fields: object, data = route) => tripAhead(data, { ...trip, ...fields } as Vehicle)
 const names = (fields: object) => ahead(fields).stops.map(({ name }) => name)
@@ -72,13 +76,27 @@ test('uses the most common way when the trip is not in the timetable', () => {
 
 test('gives only the next stop when the route is not in the timetable', () => {
   const { stops, path } = ahead({}, { ...route, patterns: [] })
-  expect(stops).toEqual([{ id: 'b', name: 'Simonkatu', lat: 60, lng: 24.01 }])
+  expect(stops).toEqual([{ id: 'b', name: 'Simonkatu', lat: 60, lng: 24.01, time: null }])
   expect(path).toEqual([])
 })
 
 test('gives nothing when there is no next stop', () => {
   expect(ahead({ nextStop: 'EOL' })).toEqual({ stops: [], path: [] })
   expect(ahead({ nextStop: '' })).toEqual({ stops: [], path: [] })
+})
+
+test('estimates times from the timetable and the delay', () => {
+  const times = (fields: object) => ahead(fields).stops.map(({ time }) => time)
+  expect(times({})).toEqual(['09:25', '09:30', '09:34'])
+  expect(times({ delay: 130 })).toEqual(['09:27', '09:32', '09:36'])
+  expect(times({ delay: -70 })).toEqual(['09:23', '09:28', '09:32'])
+  // Not reported, as in the metro.
+  expect(times({ delay: null })).toEqual(['09:25', '09:30', '09:34'])
+  // Waits at its first stop.
+  expect(times({ nextStop: 'a', delay: -600 })[0]).toBe('09:22')
+  expect(times({ start: '23:55' })).toEqual(['23:58', '00:03', '00:07'])
+  // Not in the timetable.
+  expect(times({ start: '10:00' })).toEqual([null, null, null])
 })
 
 test('draws the path from the vehicle to the last stop', () => {
@@ -98,7 +116,8 @@ test('finds the right pass where the path uses a street twice', () => {
         stops: ['a', 'd', 'b', 'c'],
         distances: [0, 3, 5, 5.5],
         shape: 'loop',
-        starts: {},
+        minutes: [],
+        trips: {},
       },
     ],
   }

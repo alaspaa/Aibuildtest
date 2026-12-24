@@ -140,6 +140,24 @@ main {
   overscroll-behavior: contain;
 }
 
+.card .next span,
+.card li span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.card time {
+  margin-left: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.card .note {
+  padding: 0 0.75rem 0.75rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
 .card summary {
   position: sticky;
   top: 0;
@@ -156,6 +174,7 @@ main {
 
 .card summary svg {
   margin-right: 0;
+  margin-left: 0.5rem;
   color: var(--muted);
 }
 
@@ -165,13 +184,15 @@ main {
 
 /* A line in the vehicle's colour joins the stops. */
 .card ol {
-  margin: 0 0.75rem 0.75rem 1.25rem;
+  /* Lines the times up with the next stop's, which has an arrow after it. */
+  margin: 0 2.625rem 0.75rem 1.25rem;
   padding: 0;
   list-style: none;
 }
 
 .card li {
   position: relative;
+  display: flex;
   padding: 0.3125rem 0 0.3125rem 1.25rem;
   border-left: 3px solid var(--mode);
 }
