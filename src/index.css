@@ -39,6 +39,49 @@ main {
   font-size: 0.6875rem;
 }
 
+/* The compass, sized for a finger. */
+.map .maplibregl-ctrl-group {
+  margin: 0 0 0.5rem 0.75rem;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.map .maplibregl-ctrl-group button {
+  width: 3rem;
+  height: 3rem;
+}
+
+.map .maplibregl-ctrl-compass .maplibregl-ctrl-icon {
+  scale: 1.5;
+}
+
+.map:not(.turned) .maplibregl-ctrl-group {
+  display: none;
+}
+
+/* A blue dot, with a beam the way the phone points when that is known. */
+.user-marker {
+  width: 7rem;
+  height: 7rem;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.user-marker.has-heading {
+  background: conic-gradient(from -30deg, rgb(26 115 232 / 85%) 60deg, transparent 0);
+  mask: radial-gradient(closest-side, #000 40%, transparent);
+}
+
+.user-marker::after {
+  position: absolute;
+  inset: calc(50% - 0.625rem);
+  border: 3px solid #ffffff;
+  border-radius: 50%;
+  background: #1a73e8;
+  box-shadow: 0 0 4px rgb(0 0 0 / 40%);
+  content: '';
+}
+
 .near-me {
   position: absolute;
   right: max(0.75rem, env(safe-area-inset-right));

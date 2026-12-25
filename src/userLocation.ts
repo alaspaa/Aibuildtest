@@ -1,5 +1,6 @@
 import { Marker } from 'maplibre-gl'
 import type { Map } from 'maplibre-gl'
+import { askForCompass, watchHeading } from './compass.ts'
 import { isInHslArea } from './view.ts'
 
 /** "here" is inside the HSL area, "elsewhere" is outside it. */
@@ -25,12 +26,14 @@ export function trackUser(map: Map, { onLocation, onProblem }: Options) {
   let asked = false
   let snapWhenFound = false
   const element = document.createElement('div')
-  element.className = 'maplibregl-user-location-dot'
-  const dot = new Marker({ element })
+  element.className = 'user-marker'
+  // Turns with the map, so that it keeps pointing the right way.
+  const marker = new Marker({ element, rotationAlignment: 'map' })
+  let stopHeading: (() => void) | null = null
 
   function snap() {
     if (!place) return
-    map.flyTo({ center: place, zoom: Math.max(map.getZoom(), NEAR_ZOOM) })
+    map.flyTo({ center: place, zoom: Math.max(map.getZoom(), NEAR_ZOOM), bearing: 0 })
     onProblem(
       isInHslArea(place) ? '' : 'You are outside the HSL area, so there are no vehicles near you.',
     )
@@ -40,16 +43,22 @@ export function trackUser(map: Map, { onLocation, onProblem }: Options) {
     if (watch !== null) navigator.geolocation.clearWatch(watch)
     watch = null
     place = null
-    dot.remove()
+    marker.remove()
+    stopHeading?.()
+    stopHeading = null
   }
 
   function start() {
     if (watch !== null) return
     onLocation({ state: 'searching', place: null })
+    stopHeading = watchHeading((heading) => {
+      element.classList.add('has-heading')
+      marker.setRotation(heading)
+    })
     watch = navigator.geolocation.watchPosition(
       ({ coords }) => {
         place = { lat: coords.latitude, lng: coords.longitude }
-        dot.setLngLat(place).addTo(map)
+        marker.setLngLat(place).addTo(map)
         onLocation({ state: isInHslArea(place) ? 'here' : 'elsewhere', place })
         if (snapWhenFound) snap()
         snapWhenFound = false
@@ -87,8 +96,9 @@ export function trackUser(map: Map, { onLocation, onProblem }: Options) {
     start,
     stop,
     find,
-    /** Moves the map to the user, now or as soon as they are found. */
+    /** Moves the map to the user with north up, now or as soon as they are found. */
     nearMe() {
+      askForCompass()
       if (place) {
         snap()
       } else {

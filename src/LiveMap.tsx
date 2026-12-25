@@ -1,6 +1,6 @@
 import { useEffect, useImperativeHandle, useRef } from 'react'
 import type { Ref } from 'react'
-import { AttributionControl, Map, setWorkerUrl } from 'maplibre-gl'
+import { AttributionControl, Map, NavigationControl, setWorkerUrl } from 'maplibre-gl'
 import type { GeoJSONSource, StyleSpecification } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -23,6 +23,7 @@ const PLAIN_STYLE: StyleSpecification = {
   layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#f0ede6' } }],
 }
 const REDRAW_MS = 1000
+const TURN_REDRAW_MS = 100
 /** How far from a marker's centre a tap still counts, in pixels. */
 const TAP_PX = 24
 const STALE_MS = 2 * 60 * 1000
@@ -97,7 +98,7 @@ function markerFor(map: Map, vehicle: Vehicle): string {
   const heading =
     vehicle.heading === null
       ? null
-      : (Math.round(vehicle.heading / HEADING_STEP) * HEADING_STEP) % 360
+      : (Math.round((vehicle.heading - map.getBearing() + 360) / HEADING_STEP) * HEADING_STEP) % 360
   const name = [vehicle.mode, line, heading].join('|')
   if (!map.hasImage(name)) {
     const { color } = MODES.find(({ id }) => id === vehicle.mode)!
@@ -152,10 +153,8 @@ export default function LiveMap({
       zoom,
       minZoom: 8,
       attributionControl: false,
-      dragRotate: false,
       pitchWithRotate: false,
     })
-    map.touchZoomRotate.disableRotation()
     map.addControl(
       new AttributionControl({
         compact: false,
@@ -163,6 +162,8 @@ export default function LiveMap({
       }),
       'bottom-left',
     )
+    // The compass shows only while the map is turned. A tap on it puts north back up.
+    map.addControl(new NavigationControl({ showZoom: false }), 'bottom-left')
     map.on('dragstart', () => onProblem(''))
 
     const user = trackUser(map, { onLocation, onProblem })
@@ -371,6 +372,14 @@ export default function LiveMap({
       onSelect(nearest)
     })
     map.on('moveend', follow)
+    // The vehicles' tips are part of their images, so they are redrawn as the map turns.
+    let lastTurn = 0
+    map.on('rotate', () => {
+      container.current?.classList.toggle('turned', map.getBearing() !== 0)
+      if (performance.now() - lastTurn < TURN_REDRAW_MS) return
+      lastTurn = performance.now()
+      draw()
+    })
     map.on('moveend', () => {
       const { lat, lng } = map.getCenter()
       saveView({ lat, lng, zoom: map.getZoom() })

@@ -2,6 +2,7 @@ import type { Map } from 'maplibre-gl'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { trackUser } from './userLocation.ts'
 
+const setRotation = vi.hoisted(() => vi.fn())
 vi.mock('maplibre-gl', () => ({
   Marker: class {
     setLngLat() {
@@ -11,6 +12,7 @@ vi.mock('maplibre-gl', () => ({
       return this
     }
     remove() {}
+    setRotation = setRotation
   },
 }))
 
@@ -27,14 +29,22 @@ const flyTo = vi.fn()
 const onLocation = vi.fn()
 const onProblem = vi.fn()
 const at = (latitude: number, longitude: number) => ({ coords: { latitude, longitude } })
-const track = () =>
-  trackUser({ flyTo, getZoom: () => 13 } as unknown as Map, { onLocation, onProblem })
+const tracked: ReturnType<typeof trackUser>[] = []
+function track() {
+  const user = trackUser({ flyTo, getZoom: () => 13 } as unknown as Map, { onLocation, onProblem })
+  tracked.push(user)
+  return user
+}
 
 beforeEach(() => {
   vi.clearAllMocks()
   vi.stubGlobal('navigator', { geolocation: { watchPosition, clearWatch } })
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  // Each one listens to the compass until it is stopped.
+  for (const user of tracked.splice(0)) user.stop()
+  vi.unstubAllGlobals()
+})
 
 test('moves to the user once found, and again on every tap', () => {
   const user = track()
@@ -42,7 +52,7 @@ test('moves to the user once found, and again on every tap', () => {
   expect(onLocation).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'searching' }))
   found(at(60.2, 24.7))
   expect(onLocation).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'here' }))
-  expect(flyTo).toHaveBeenLastCalledWith({ center: { lat: 60.2, lng: 24.7 }, zoom: 14 })
+  expect(flyTo).toHaveBeenLastCalledWith({ center: { lat: 60.2, lng: 24.7 }, zoom: 14, bearing: 0 })
 
   // Walking does not drag the map along.
   found(at(60.3, 24.8))
@@ -51,7 +61,7 @@ test('moves to the user once found, and again on every tap', () => {
   user.nearMe()
   user.nearMe()
   expect(flyTo).toHaveBeenCalledTimes(3)
-  expect(flyTo).toHaveBeenLastCalledWith({ center: { lat: 60.3, lng: 24.8 }, zoom: 14 })
+  expect(flyTo).toHaveBeenLastCalledWith({ center: { lat: 60.3, lng: 24.8 }, zoom: 14, bearing: 0 })
   expect(watchPosition).toHaveBeenCalledTimes(1)
 })
 
@@ -88,4 +98,21 @@ test('can find the user without moving the map', () => {
   found(at(60.2, 24.7))
   expect(onLocation).toHaveBeenLastCalledWith({ state: 'here', place: { lat: 60.2, lng: 24.7 } })
   expect(flyTo).not.toHaveBeenCalled()
+})
+
+test('points the marker where the phone points', () => {
+  const user = track()
+  user.nearMe()
+  const turn = (alpha: number) =>
+    window.dispatchEvent(
+      Object.assign(new Event('deviceorientation'), { alpha, absolute: true }),
+    )
+  turn(270)
+  turn(269)
+  expect(setRotation).toHaveBeenCalledTimes(1)
+  expect(setRotation).toHaveBeenLastCalledWith(90)
+
+  user.stop()
+  turn(180)
+  expect(setRotation).toHaveBeenCalledTimes(1)
 })
