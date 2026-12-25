@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import LiveMap from './LiveMap.tsx'
 import type { MapHandle, MapStatus } from './LiveMap.tsx'
-import { loadModes, saveModes } from './savedModes.ts'
+import { loadLineText, loadModes, saveLineText, saveModes } from './preferences.ts'
 import type { UserLocation } from './userLocation.ts'
 import { useTripAhead } from './useTripAhead.ts'
 import VehicleCard from './VehicleCard.tsx'
@@ -16,7 +16,7 @@ export default function App() {
   const [chosenModes, setChosenModes] = useState(loadModes)
   const [location, setLocation] = useState<UserLocation>({ state: 'unknown', place: null })
   const map = useRef<MapHandle>(null)
-  const [lineText, setLineText] = useState('')
+  const [lineText, setLineText] = useState(loadLineText)
   const [status, setStatus] = useState<MapStatus>({
     connected: false,
     count: 0,
@@ -109,7 +109,10 @@ export default function App() {
             aria-label="Lines"
             placeholder="Lines, e.g. 7, 550"
             value={lineText}
-            onChange={(event) => setLineText(event.target.value)}
+            onChange={(event) => {
+              setLineText(event.target.value)
+              saveLineText(event.target.value)
+            }}
             enterKeyHint="done"
             onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
             autoComplete="off"

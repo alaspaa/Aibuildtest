@@ -1,0 +1,42 @@
+import { MODES } from './vehicles.ts'
+import type { Mode } from './vehicles.ts'
+
+const MODES_KEY = 'vehicle-types'
+const LINES_KEY = 'lines'
+
+function save(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // It then has to be chosen again next time.
+  }
+}
+
+/** The vehicle types chosen last time, or null when there was no choice. */
+export function loadModes(): Mode[] | null {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(MODES_KEY) ?? '[]')
+    if (!Array.isArray(saved)) return null
+    const modes = MODES.map(({ id }) => id).filter((id) => saved.includes(id))
+    return modes.length > 0 ? modes : null
+  } catch {
+    return null
+  }
+}
+
+export function saveModes(modes: Mode[]) {
+  save(MODES_KEY, JSON.stringify(modes))
+}
+
+/** The lines as the user typed them last time. */
+export function loadLineText(): string {
+  try {
+    return localStorage.getItem(LINES_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function saveLineText(text: string) {
+  save(LINES_KEY, text)
+}

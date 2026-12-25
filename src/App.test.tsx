@@ -134,6 +134,21 @@ test('passes typed lines to the map', async () => {
   expect(mapProps().modes).toEqual(ALL)
 })
 
+test('remembers typed lines, until they are cleared', async () => {
+  const first = render(<App />)
+  await userEvent.type(screen.getByRole('searchbox', { name: 'Lines' }), '7, 550')
+  first.unmount()
+
+  const second = render(<App />)
+  expect(screen.getByRole('searchbox', { name: 'Lines' })).toHaveValue('7, 550')
+  expect(mapProps().lines).toEqual(['7', '550'])
+  await userEvent.clear(screen.getByRole('searchbox', { name: 'Lines' }))
+  second.unmount()
+
+  render(<App />)
+  expect(mapProps().lines).toEqual([])
+})
+
 test('shows the connection, the count and location problems', () => {
   render(<App />)
   expect(screen.getByText('Connecting to HSL…')).toBeInTheDocument()
