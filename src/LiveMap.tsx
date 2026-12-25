@@ -15,20 +15,12 @@ import { isInHslArea, loadView, placeIfAllowed, saveView } from './view.ts'
 
 setWorkerUrl(workerUrl)
 
-const MAP_STYLE: StyleSpecification = {
+const MAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty'
+/** Used when the background can't be loaded, so that the vehicles still show. */
+const PLAIN_STYLE: StyleSpecification = {
   version: 8,
-  sources: {
-    osm: {
-      type: 'raster',
-      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-      tileSize: 256,
-      maxzoom: 19,
-      attribution:
-        '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    },
-  },
-  // Muted, so that the vehicles stand out.
-  layers: [{ id: 'osm', type: 'raster', source: 'osm', paint: { 'raster-saturation': -0.6 } }],
+  sources: {},
+  layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#f0ede6' } }],
 }
 const REDRAW_MS = 1000
 /** How far from a marker's centre a tap still counts, in pixels. */
@@ -167,7 +159,7 @@ export default function LiveMap({
     map.addControl(
       new AttributionControl({
         compact: false,
-        customAttribution: `Vehicle positions © HSL ${new Date().getFullYear()}`,
+        customAttribution: `Vehicles © HSL ${new Date().getFullYear()}`,
       }),
       'bottom-left',
     )
@@ -288,7 +280,9 @@ export default function LiveMap({
       }
     }
 
-    map.on('load', () => {
+    let hasStyle = false
+    map.on('style.load', () => {
+      hasStyle = true
       for (const source of ['path', 'stops', 'vehicles']) {
         map.addSource(source, {
           type: 'geojson',
@@ -335,6 +329,8 @@ export default function LiveMap({
         layout: {
           'icon-image': ['get', 'icon'],
           'icon-allow-overlap': true,
+          // Otherwise the map's own labels would come and go as vehicles pass them.
+          'icon-ignore-placement': true,
           'icon-size': [
             'interpolate',
             ['linear'],
@@ -379,7 +375,13 @@ export default function LiveMap({
       const { lat, lng } = map.getCenter()
       saveView({ lat, lng, zoom: map.getZoom() })
     })
-    map.on('error', ({ error }) => console.warn('Map:', error.message))
+    map.on('error', ({ error }) => {
+      console.warn('Map:', error.message)
+      if (hasStyle) return
+      hasStyle = true
+      map.setStyle(PLAIN_STYLE)
+      onProblem('The background map could not be loaded. Vehicles still show.')
+    })
     document.addEventListener('visibilitychange', connectWhenVisible)
     connectWhenVisible()
     const timer = setInterval(draw, REDRAW_MS)
