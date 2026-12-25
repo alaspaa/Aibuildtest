@@ -8,7 +8,7 @@ import { openFeed } from './feed.ts'
 import type { Feed } from './feed.ts'
 import type { TripAhead } from './route.ts'
 import { trackUser } from './userLocation.ts'
-import type { LocationState } from './userLocation.ts'
+import type { UserLocation } from './userLocation.ts'
 import { isInside, isShown, MODES, parseVehicle, topicsFor, vehicleTopic } from './vehicles.ts'
 import type { Bounds, Mode, Vehicle } from './vehicles.ts'
 import { isInHslArea, loadView, placeIfAllowed, saveView } from './view.ts'
@@ -42,7 +42,12 @@ const HEADING_STEP = 30
 
 export type MapStatus = { connected: boolean; count: number; selected: Vehicle | null }
 
-export type MapHandle = { nearMe: () => void }
+export type MapHandle = {
+  /** Moves the map to the user. */
+  nearMe: () => void
+  /** Finds the user without moving the map. */
+  findUser: () => void
+}
 
 type Props = {
   ref: Ref<MapHandle>
@@ -51,9 +56,10 @@ type Props = {
   selectedId: string | null
   /** The rest of the selected vehicle's trip, drawn on the map. */
   trip: TripAhead | null
+  pickedStopId: string | null
   onSelect: (id: string | null) => void
   onStatus: (status: MapStatus) => void
-  onLocation: (state: LocationState) => void
+  onLocation: (location: UserLocation) => void
   onProblem: (problem: string) => void
 }
 
@@ -124,6 +130,7 @@ export default function LiveMap({
   lines,
   selectedId,
   trip,
+  pickedStopId,
   onSelect,
   onStatus,
   onLocation,
@@ -132,10 +139,17 @@ export default function LiveMap({
   const container = useRef<HTMLDivElement>(null)
   const view = useRef({ modes, lines, selectedId })
   const refresh = useRef(() => {})
-  const tripRef = useRef(trip)
+  const tripRef = useRef({ trip, pickedStopId })
   const refreshTrip = useRef(() => {})
-  const nearMe = useRef(() => {})
-  useImperativeHandle(ref, () => ({ nearMe: () => nearMe.current() }), [])
+  const userRef = useRef<ReturnType<typeof trackUser> | null>(null)
+  useImperativeHandle(
+    ref,
+    () => ({
+      nearMe: () => userRef.current?.nearMe(),
+      findUser: () => userRef.current?.find(),
+    }),
+    [],
+  )
 
   useEffect(() => {
     const { zoom, ...center } = loadView()
@@ -159,8 +173,8 @@ export default function LiveMap({
     )
     map.on('dragstart', () => onProblem(''))
 
-    const user = trackUser(map, { onState: onLocation, onProblem })
-    nearMe.current = user.nearMe
+    const user = trackUser(map, { onLocation, onProblem })
+    userRef.current = user
 
     // Opens at the user's place, unless they have started using the map by then.
     let removed = false
@@ -171,8 +185,8 @@ export default function LiveMap({
     map.getCanvasContainer().addEventListener('pointerdown', markInUse, { once: true })
     placeIfAllowed().then((place) => {
       if (removed) return
-      if (!place) onLocation('none')
-      else if (!isInHslArea(place)) onLocation('elsewhere')
+      if (!place) onLocation({ state: 'none', place })
+      else if (!isInHslArea(place)) onLocation({ state: 'elsewhere', place })
       else if (inUse) user.start()
       else user.nearMe()
     })
@@ -215,7 +229,7 @@ export default function LiveMap({
     }
 
     function drawTrip() {
-      const { stops, path } = tripRef.current ?? { stops: [], path: [] }
+      const { stops, path } = tripRef.current.trip ?? { stops: [], path: [] }
       const mode = MODES.find(({ id }) => id === vehicles.get(view.current.selectedId ?? '')?.mode)
       const color = mode?.color ?? '#000000'
       map.getSource<GeoJSONSource>('path')?.setData({
@@ -225,10 +239,14 @@ export default function LiveMap({
       })
       map.getSource<GeoJSONSource>('stops')?.setData({
         type: 'FeatureCollection',
-        features: stops.map(({ lat, lng }, index) => ({
+        features: stops.map(({ id, lat, lng }, index) => ({
           type: 'Feature',
           geometry: { type: 'Point', coordinates: [lng, lat] },
-          properties: { color, next: index === 0 },
+          properties: {
+            color,
+            large: index === 0 || id === tripRef.current.pickedStopId,
+            picked: id === tripRef.current.pickedStopId,
+          },
         })),
       })
     }
@@ -295,17 +313,18 @@ export default function LiveMap({
         type: 'circle',
         source: 'stops',
         paint: {
-          'circle-color': '#ffffff',
+          // The picked stop is filled in the other way around.
+          'circle-color': ['case', ['get', 'picked'], ['get', 'color'], '#ffffff'],
           'circle-radius': [
             'interpolate',
             ['linear'],
             ['zoom'],
             10,
-            ['case', ['get', 'next'], 4, 1.5],
+            ['case', ['get', 'large'], 4, 1.5],
             13,
-            ['case', ['get', 'next'], 7, 4],
+            ['case', ['get', 'large'], 7, 4],
           ],
-          'circle-stroke-color': ['get', 'color'],
+          'circle-stroke-color': ['case', ['get', 'picked'], '#ffffff', ['get', 'color']],
           'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 13, 2.5],
         },
       })
@@ -381,9 +400,9 @@ export default function LiveMap({
   }, [modes, lines, selectedId])
 
   useEffect(() => {
-    tripRef.current = trip
+    tripRef.current = { trip, pickedStopId }
     refreshTrip.current()
-  }, [trip])
+  }, [trip, pickedStopId])
 
   return <div ref={container} className="map" />
 }

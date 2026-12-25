@@ -137,7 +137,7 @@ main {
   font-variant-numeric: tabular-nums;
 }
 
-.card button {
+.card-head button {
   width: 3rem;
   height: 3rem;
   padding: 0;
@@ -173,7 +173,7 @@ main {
 }
 
 .card .next span,
-.card li span {
+.card .stop span {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -214,24 +214,55 @@ main {
   rotate: 180deg;
 }
 
+.card .stop {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.25rem 2.625rem 0.25rem 1.25rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  touch-action: manipulation;
+}
+
+.card .picked .stop {
+  font-weight: 600;
+}
+
+.card .walk {
+  padding: 0 0.75rem 0.625rem 1.25rem;
+  font-size: 0.9375rem;
+}
+
+.card button.walk {
+  min-height: 2.75rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+}
+
 /* A line in the vehicle's colour joins the stops. */
 .card ol {
   /* Lines the times up with the next stop's, which has an arrow after it. */
-  margin: 0 2.625rem 0.75rem 1.25rem;
+  margin: 0 0 0.75rem 1.25rem;
   padding: 0;
   list-style: none;
 }
 
 .card li {
   position: relative;
-  display: flex;
-  padding: 0.3125rem 0 0.3125rem 1.25rem;
   border-left: 3px solid var(--mode);
 }
 
 .card li::before {
   position: absolute;
-  top: 0.6875rem;
+  top: 1.03125rem;
   left: -0.4375rem;
   width: 0.6875rem;
   height: 0.6875rem;
@@ -239,6 +270,10 @@ main {
   border-radius: 50%;
   background: var(--surface);
   content: '';
+}
+
+.card .picked::before {
+  background: var(--mode);
 }
 
 footer {

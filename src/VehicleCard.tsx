@@ -1,39 +1,69 @@
-import type { TripAhead } from './route.ts'
+import type { Stop, TripAhead } from './route.ts'
+import type { UserLocation } from './userLocation.ts'
 import { describeDelay, MODES } from './vehicles.ts'
 import type { Vehicle } from './vehicles.ts'
+import { describeWalk } from './walk.ts'
 
-type Props = { vehicle: Vehicle; trip: TripAhead | 'failed' | null; onClose: () => void }
+type Props = {
+  vehicle: Vehicle
+  trip: TripAhead | 'failed' | null
+  location: UserLocation
+  pickedStopId: string | null
+  onPickStop: (id: string | null) => void
+  onFindUser: () => void
+  onClose: () => void
+}
 
-function Stops({ vehicle, trip }: Omit<Props, 'onClose'>) {
+type StopsProps = Omit<Props, 'onClose'>
+
+function Walk({ stop, location, onFindUser }: { stop: Stop } & StopsProps) {
+  if (location.place) return <p className="walk">{describeWalk(location.place, stop)}</p>
+  if (location.state === 'searching') return <p className="walk">Finding you…</p>
+  return (
+    <button type="button" className="walk" onClick={onFindUser}>
+      Use my location for the walking time
+    </button>
+  )
+}
+
+function Stops(props: StopsProps) {
+  const { vehicle, trip, pickedStopId, onPickStop } = props
   if (!trip) return null
   if (trip === 'failed') return <p className="next">Stops could not be loaded</p>
 
-  const [next, ...later] = trip.stops
-  if (!next) return null
-  const nextStop = (
-    <>
-      <span>
-        Next stop: <b>{next.name}</b>
-      </span>
-      {next.time && <time>{next.time}</time>}
-    </>
-  )
-  if (later.length === 0) return <p className="next">{nextStop}</p>
+  const { stops } = trip
+  if (stops.length === 0) return null
+  const [next] = stops
   return (
     <details>
       <summary className="next">
-        {nextStop}
+        <span>
+          Next stop: <b>{next.name}</b>
+        </span>
+        {next.time && <time>{next.time}</time>}
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M6 9l6 6 6-6" />
         </svg>
       </summary>
-      <ol aria-label="Later stops">
-        {later.map(({ id, name, time }, index) => (
-          <li key={`${id} ${later.length - index}`}>
-            <span>{name}</span>
-            {time && <time>{time}</time>}
-          </li>
-        ))}
+      <p className="note">Tap a stop for the walking time.</p>
+      <ol aria-label="Upcoming stops">
+        {stops.map((stop, index) => {
+          const picked = stop.id === pickedStopId
+          return (
+            <li key={`${stop.id} ${stops.length - index}`} className={picked ? 'picked' : ''}>
+              <button
+                type="button"
+                className="stop"
+                aria-expanded={picked}
+                onClick={() => onPickStop(picked ? null : stop.id)}
+              >
+                <span>{stop.name}</span>
+                {stop.time && <time>{stop.time}</time>}
+              </button>
+              {picked && <Walk stop={stop} {...props} />}
+            </li>
+          )
+        })}
       </ol>
       {next.time && (
         <p className="note">
@@ -46,7 +76,8 @@ function Stops({ vehicle, trip }: Omit<Props, 'onClose'>) {
   )
 }
 
-export default function VehicleCard({ vehicle, trip, onClose }: Props) {
+export default function VehicleCard({ onClose, ...props }: Props) {
+  const { vehicle } = props
   const { label, color } = MODES.find(({ id }) => id === vehicle.mode)!
   const details = [
     label,
@@ -68,7 +99,7 @@ export default function VehicleCard({ vehicle, trip, onClose }: Props) {
           </svg>
         </button>
       </div>
-      <Stops key={vehicle.id} vehicle={vehicle} trip={trip} />
+      <Stops key={vehicle.id} {...props} />
     </section>
   )
 }

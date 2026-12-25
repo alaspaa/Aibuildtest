@@ -6,7 +6,7 @@ import App from './App.tsx'
 import type LiveMap from './LiveMap.tsx'
 import type { MapHandle } from './LiveMap.tsx'
 import type { RouteData } from './route.ts'
-import type { LocationState } from './userLocation.ts'
+import type { UserLocation } from './userLocation.ts'
 import type { Vehicle } from './vehicles.ts'
 
 type MapProps = ComponentProps<typeof LiveMap>
@@ -52,7 +52,8 @@ afterEach(() => {
 })
 
 const ALL = ['bus', 'tram', 'metro', 'train', 'ferry']
-const locate = (state: LocationState) => act(() => mapProps().onLocation(state))
+const locate = (state: UserLocation['state'], place: UserLocation['place'] = null) =>
+  act(() => mapProps().onLocation({ state, place }))
 
 test('loads no vehicles without a location or a choice, and says what to do', async () => {
   render(<App />)
@@ -71,7 +72,7 @@ test('loads no vehicles without a location or a choice, and says what to do', as
 test('goes to the user from the button and from the hint', async () => {
   render(<App />)
   const nearMe = vi.fn()
-  ;(mapProps().ref as RefObject<MapHandle>).current = { nearMe }
+  ;(mapProps().ref as RefObject<MapHandle>).current = { nearMe, findUser: vi.fn() }
   locate('none')
 
   await userEvent.click(screen.getByRole('button', { name: 'Near me' }))
@@ -158,46 +159,72 @@ test('shows the tapped vehicle and closes its card', async () => {
   expect(mapProps().selectedId).toBeNull()
 })
 
-test('lists the stops ahead and drops them as they are passed', async () => {
-  const route: RouteData = {
-    stops: {
-      a: ['Kamppi', 60.17, 24.93],
-      b: ['Simonkatu', 60.17, 24.94],
-      c: ['Hakaniemi', 60.17, 24.95],
-      d: ['Ilmala', 60.17, 24.96],
+const route: RouteData = {
+  stops: {
+    a: ['Kamppi', 60.17, 24.93],
+    b: ['Simonkatu', 60.17, 24.94],
+    c: ['Hakaniemi', 60.17, 24.95],
+    d: ['Ilmala', 60.17, 24.96],
+  },
+  dates: ['2026-12-24'],
+  paths: { way: [[60.17, 24.93, 0], [60.17, 24.96, 3]] },
+  patterns: [
+    {
+      direction: 1,
+      stops: ['a', 'b', 'c', 'd'],
+      distances: [0, 1, 2, 3],
+      shape: 'way',
+      minutes: [[0, 2, 4, 6]],
+      trips: { '09:22': [[1, 0]] },
     },
-    dates: ['2026-12-24'],
-    paths: { way: [[60.17, 24.93, 0], [60.17, 24.96, 3]] },
-    patterns: [
-      {
-        direction: 1,
-        stops: ['a', 'b', 'c', 'd'],
-        distances: [0, 1, 2, 3],
-        shape: 'way',
-        minutes: [[0, 2, 4, 6]],
-        trips: { '09:22': [[1, 0]] },
-      },
-    ],
-  }
+  ],
+}
+
+test('lists the stops ahead and drops them as they are passed', async () => {
   vi.stubGlobal('fetch', async () => Response.json(route))
   render(<App />)
   select(tram)
 
-  expect(await screen.findByText('Simonkatu')).toBeInTheDocument()
+  expect(await screen.findByText('Simonkatu', { selector: 'b' })).toBeInTheDocument()
   expect(mapProps().trip?.stops).toHaveLength(3)
-  const list = screen.getByRole('list', { name: 'Later stops', hidden: true })
+  const list = screen.getByRole('list', { name: 'Upcoming stops', hidden: true })
   expect(list).not.toBeVisible()
-  await userEvent.click(screen.getByText('Simonkatu'))
+  await userEvent.click(screen.getByText('Simonkatu', { selector: 'b' }))
   expect(list).toBeVisible()
   expect(within(list).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+    'Simonkatu09:26',
     'Hakaniemi09:28',
     'Ilmala09:30',
   ])
 
   select({ ...tram, nextStop: 'c' })
   expect(screen.queryByText('Simonkatu')).not.toBeInTheDocument()
-  expect(within(list).getAllByRole('listitem')).toHaveLength(1)
+  expect(within(list).getAllByRole('listitem')).toHaveLength(2)
 
   act(() => mapProps().onStatus({ connected: true, count: 0, selected: null }))
   expect(mapProps().trip).toBeNull()
+})
+
+test('gives the walking time to a picked stop', async () => {
+  vi.stubGlobal('fetch', async () => Response.json(route))
+  render(<App />)
+  const findUser = vi.fn()
+  ;(mapProps().ref as RefObject<MapHandle>).current = { nearMe: vi.fn(), findUser }
+  select(tram)
+  await userEvent.click(await screen.findByText('Simonkatu', { selector: 'b' }))
+  const stop = screen.getByRole('button', { name: /Hakaniemi/ })
+  await userEvent.click(stop)
+  expect(mapProps().pickedStopId).toBe('c')
+
+  await userEvent.click(screen.getByRole('button', { name: /Use my location/ }))
+  expect(findUser).toHaveBeenCalled()
+  locate('here', { lat: 60.17, lng: 24.94 })
+  expect(screen.getByText('About 9 min walk, 700 m')).toBeInTheDocument()
+
+  await userEvent.click(stop)
+  expect(screen.queryByText(/min walk/)).not.toBeInTheDocument()
+
+  await userEvent.click(stop)
+  act(() => mapProps().onSelect('another'))
+  expect(mapProps().pickedStopId).toBeNull()
 })

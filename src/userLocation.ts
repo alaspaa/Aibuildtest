@@ -3,19 +3,26 @@ import type { Map } from 'maplibre-gl'
 import { isInHslArea } from './view.ts'
 
 /** "here" is inside the HSL area, "elsewhere" is outside it. */
-export type LocationState = 'unknown' | 'searching' | 'here' | 'elsewhere' | 'none'
+type LocationState = 'unknown' | 'searching' | 'here' | 'elsewhere' | 'none'
+
+export type UserLocation = {
+  state: LocationState
+  place: { lat: number; lng: number } | null
+}
 
 const NEAR_ZOOM = 14
 
 type Options = {
-  onState: (state: LocationState) => void
+  onLocation: (location: UserLocation) => void
   onProblem: (problem: string) => void
 }
 
 /** Shows the user on the map as a dot, and moves the map to them when asked. */
-export function trackUser(map: Map, { onState, onProblem }: Options) {
+export function trackUser(map: Map, { onLocation, onProblem }: Options) {
   let watch: number | null = null
-  let place: { lat: number; lng: number } | null = null
+  let place: UserLocation['place'] = null
+  // Whether the user asked, and so should hear when it fails.
+  let asked = false
   let snapWhenFound = false
   const element = document.createElement('div')
   element.className = 'maplibregl-user-location-dot'
@@ -38,14 +45,15 @@ export function trackUser(map: Map, { onState, onProblem }: Options) {
 
   function start() {
     if (watch !== null) return
-    onState('searching')
+    onLocation({ state: 'searching', place: null })
     watch = navigator.geolocation.watchPosition(
       ({ coords }) => {
         place = { lat: coords.latitude, lng: coords.longitude }
         dot.setLngLat(place).addTo(map)
-        onState(isInHslArea(place) ? 'here' : 'elsewhere')
+        onLocation({ state: isInHslArea(place) ? 'here' : 'elsewhere', place })
         if (snapWhenFound) snap()
         snapWhenFound = false
+        asked = false
       },
       (error) => {
         const denied = error.code === error.PERMISSION_DENIED
@@ -53,8 +61,8 @@ export function trackUser(map: Map, { onState, onProblem }: Options) {
         if (place && !denied) return
         // Stops, so that the next tap tries again from the start.
         stop()
-        onState('none')
-        if (snapWhenFound) {
+        onLocation({ state: 'none', place: null })
+        if (asked) {
           onProblem(
             denied
               ? 'Allow location access for this site in your browser to see what is near you.'
@@ -62,22 +70,30 @@ export function trackUser(map: Map, { onState, onProblem }: Options) {
           )
         }
         snapWhenFound = false
+        asked = false
       },
       { enableHighAccuracy: true, timeout: 20_000 },
     )
   }
 
+  /** Finds the user without moving the map, and says so if that fails. */
+  function find() {
+    asked = true
+    onProblem('')
+    start()
+  }
+
   return {
     start,
     stop,
+    find,
     /** Moves the map to the user, now or as soon as they are found. */
     nearMe() {
       if (place) {
         snap()
       } else {
         snapWhenFound = true
-        onProblem('')
-        start()
+        find()
       }
     },
   }

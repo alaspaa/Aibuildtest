@@ -24,11 +24,11 @@ const watchPosition = vi.fn((onFound: Report, onError: Report) => {
 })
 const clearWatch = vi.fn()
 const flyTo = vi.fn()
-const onState = vi.fn()
+const onLocation = vi.fn()
 const onProblem = vi.fn()
 const at = (latitude: number, longitude: number) => ({ coords: { latitude, longitude } })
 const track = () =>
-  trackUser({ flyTo, getZoom: () => 13 } as unknown as Map, { onState, onProblem })
+  trackUser({ flyTo, getZoom: () => 13 } as unknown as Map, { onLocation, onProblem })
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -39,9 +39,9 @@ afterEach(() => vi.unstubAllGlobals())
 test('moves to the user once found, and again on every tap', () => {
   const user = track()
   user.nearMe()
-  expect(onState).toHaveBeenLastCalledWith('searching')
+  expect(onLocation).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'searching' }))
   found(at(60.2, 24.7))
-  expect(onState).toHaveBeenLastCalledWith('here')
+  expect(onLocation).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'here' }))
   expect(flyTo).toHaveBeenLastCalledWith({ center: { lat: 60.2, lng: 24.7 }, zoom: 14 })
 
   // Walking does not drag the map along.
@@ -58,7 +58,7 @@ test('moves to the user once found, and again on every tap', () => {
 test('says so when the user is outside the HSL area', () => {
   track().nearMe()
   found(at(59.437, 24.75))
-  expect(onState).toHaveBeenLastCalledWith('elsewhere')
+  expect(onLocation).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'elsewhere' }))
   expect(onProblem).toHaveBeenLastCalledWith(expect.stringContaining('outside the HSL area'))
 })
 
@@ -66,7 +66,7 @@ test('explains a refusal, and tries again on the next tap', () => {
   const user = track()
   user.nearMe()
   failed({ code: 1, PERMISSION_DENIED: 1 })
-  expect(onState).toHaveBeenLastCalledWith('none')
+  expect(onLocation).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'none' }))
   expect(onProblem).toHaveBeenLastCalledWith(expect.stringContaining('Allow location access'))
 
   user.nearMe()
@@ -78,7 +78,14 @@ test('keeps the last place through a short loss of signal', () => {
   user.nearMe()
   found(at(60.2, 24.7))
   failed({ code: 3, PERMISSION_DENIED: 1 })
-  expect(onState).toHaveBeenLastCalledWith('here')
+  expect(onLocation).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'here' }))
   user.nearMe()
   expect(flyTo).toHaveBeenCalledTimes(2)
+})
+
+test('can find the user without moving the map', () => {
+  track().find()
+  found(at(60.2, 24.7))
+  expect(onLocation).toHaveBeenLastCalledWith({ state: 'here', place: { lat: 60.2, lng: 24.7 } })
+  expect(flyTo).not.toHaveBeenCalled()
 })
