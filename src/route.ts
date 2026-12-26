@@ -42,7 +42,8 @@ export type TripAhead = {
 }
 
 async function fetchJson(file: string) {
-  const response = await fetch(`./timetable/v1/${encodeURIComponent(file)}`)
+  // The build's id makes browsers fetch the files anew after each publish.
+  const response = await fetch(`./timetable/v1/${encodeURIComponent(file)}?build=${__BUILD_ID__}`)
   if (response.status === 404) return null
   if (!response.ok) throw new Error(`${file} answered ${response.status}`)
   return response.json()

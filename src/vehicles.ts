@@ -32,6 +32,21 @@ export type Vehicle = {
 
 export type Bounds = { west: number; south: number; east: number; north: number }
 
+const HOUR_MS = 60 * 60 * 1000
+const MAX_TRIP_AGE = 12 * HOUR_MS
+
+/**
+ * Whether a trip started too long ago to still be running. Now and then a vehicle is stuck
+ * in the feed: it is reported every second, but in the same place, on a trip from days ago.
+ */
+function isLongOver(day: string, start: string, now: number): boolean {
+  // Finnish time is a few hours ahead of this, which does not matter here.
+  const started = Date.parse(`${day}T${start}Z`)
+  // Trips after midnight belong to the day before.
+  const nextDay = start < '05:00' ? 24 * HOUR_MS : 0
+  return now - started - nextDay > MAX_TRIP_AGE
+}
+
 /** Reads one HFP vehicle position message. Returns null for anything that can't go on the map. */
 export function parseVehicle(topic: string, payload: string, now: number): Vehicle | null {
   const [topicMode, operator, vehicle, route, direction, destination, start, nextStop] = topic
@@ -43,6 +58,7 @@ export function parseVehicle(topic: string, payload: string, now: number): Vehic
   try {
     const { desi, lat, long, hdg, spd, dl, oday } = JSON.parse(payload).VP
     if (typeof lat !== 'number' || typeof long !== 'number') return null
+    if (isLongOver(String(oday ?? ''), start ?? '', now)) return null
     return {
       id: `${operator}/${vehicle}`,
       mode: mode.id,

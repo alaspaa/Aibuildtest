@@ -34,6 +34,19 @@ describe('parseVehicle', () => {
     expect(metro).toMatchObject({ delay: null, speed: null, heading: null })
   })
 
+  test.each([
+    ['during the trip', '2026-12-24T09:30:00Z', true],
+    ['on a trip from three days ago', '2026-12-27T09:30:00Z', false],
+  ])('shows a vehicle %s: %s, %s', (_, now, shown) => {
+    expect(parseVehicle(topic('metro'), position({}), Date.parse(now)) !== null).toBe(shown)
+  })
+
+  test('keeps trips that run after midnight, on the day before', () => {
+    const night = topic('bus').replace('10:42', '03:50')
+    const now = Date.parse('2026-12-25T02:30:00Z')
+    expect(parseVehicle(night, position({}), now)).not.toBeNull()
+  })
+
   test('counts U-line buses as buses', () => {
     expect(parseVehicle(topic('ubus'), position({}), 0)?.mode).toBe('bus')
   })
