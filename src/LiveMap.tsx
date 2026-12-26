@@ -27,8 +27,8 @@ const REDRAW_MS = 1000
 const TURN_REDRAW_MS = 100
 /** How far from a marker's centre a tap still counts, in pixels. */
 const TAP_PX = 24
-/** How much of the map a card can cover, as in index.css. */
-const CARD_SHARE = 0.65
+/** What a stop's card takes of the map's right side, in pixels. index.css has its size. */
+const STOP_CARD_PX = 236
 /** A tap this close is on the vehicle itself, even when a stop is closer. */
 const ON_VEHICLE_PX = 16
 const STOP_COLOR = [
@@ -478,12 +478,13 @@ export default function LiveMap({
         vehicle && (!stop || vehicle.distance <= Math.max(ON_VEHICLE_PX, stop.distance))
       onSelect(onVehicle ? vehicle.item.id : null)
       onSelectStop(!onVehicle && stop ? stop.item : null)
-      // The stop's card covers the upper part of the map.
-      const { clientHeight } = map.getContainer()
-      if (!onVehicle && stop && point.y < clientHeight * CARD_SHARE) {
+      // Brings a stop out from under its card.
+      const { clientWidth, clientHeight } = map.getContainer()
+      const covered = point.x > clientWidth - STOP_CARD_PX - TAP_PX && point.y > clientHeight / 4
+      if (!onVehicle && stop && covered) {
         map.easeTo({
           center: [stop.item.lng, stop.item.lat],
-          offset: [0, clientHeight * (CARD_SHARE + 0.1 - 0.5)],
+          offset: [-STOP_CARD_PX / 2, 0],
         })
       }
     })

@@ -6,6 +6,7 @@
   --overlay-blur: blur(14px) saturate(1.4);
   --text: light-dark(#1b2126, #e8ecef);
   --muted: light-dark(#414a51, #d3d9de);
+  --chosen: light-dark(#0a8f4a, #3ddc84);
   --line: light-dark(rgb(27 33 38 / 28%), rgb(232 236 239 / 30%));
   font-family: system-ui, sans-serif;
   line-height: 1.4;
@@ -285,7 +286,7 @@ dialog::backdrop {
   display: flex;
   flex-direction: column;
   max-width: 28rem;
-  /* Leaves some of the map in view when all stops are open. LiveMap.tsx has the same share. */
+  /* Leaves some of the map in view when all stops are open. */
   max-height: 65%;
   border-radius: 0.875rem;
   background: var(--overlay);
@@ -451,18 +452,19 @@ dialog::backdrop {
 
 .lines ul {
   margin: 0;
-  padding: 0.25rem 0;
+  padding: 0.25rem;
   list-style: none;
 }
 
 .lines button {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.5rem;
   width: 100%;
   min-height: 3.25rem;
-  padding: 0.375rem 0.875rem 0.375rem 0.75rem;
-  border: 0;
+  padding: 0.25rem 0.375rem;
+  border: 2px solid transparent;
+  border-radius: 0.75rem;
   background: none;
   color: inherit;
   font: inherit;
@@ -484,13 +486,33 @@ dialog::backdrop {
   white-space: pre-wrap;
 }
 
-.lines svg {
-  margin: 0;
-  color: var(--muted);
+.lines [aria-pressed='true'] {
+  border-color: var(--chosen);
 }
 
-.lines [aria-pressed='true'] svg {
-  color: var(--mode);
+/* Narrow and low on the right, within reach of the thumb. LiveMap.tsx knows its width too. */
+.stop-card {
+  top: auto;
+  /* Above "near me", and above the compass while that shows. */
+  bottom: calc(6.5rem + env(safe-area-inset-bottom));
+  left: auto;
+  width: 14rem;
+}
+
+.turned ~ .stop-card {
+  bottom: calc(10.25rem + env(safe-area-inset-bottom));
+}
+
+/* One row of pills, so that they do not grow over the card. */
+main:has(.stop-card) .pills {
+  flex-wrap: nowrap;
+  align-items: center;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+main:has(.stop-card) .pill {
+  flex-shrink: 0;
 }
 
 /* A line in the vehicle's colour joins the stops. */

@@ -47,14 +47,12 @@ export default function StopCard({ stop, location, chosenLines, onToggleLine, on
   const { label, color } = MODES.find(({ id }) => id === stop.mode)!
 
   return (
-    <section className="card" aria-label="Selected stop" style={{ '--mode': color }}>
+    <section className="card stop-card" aria-label="Selected stop" style={{ '--mode': color }}>
       <div className="card-head">
         <div>
           <p className="destination">{stop.name}</p>
-          <p className="details">
-            {label} stop
-            {location.place && ` · ${describeWalk(location.place, stop)}`}
-          </p>
+          <p className="details">{label} stop</p>
+          {location.place && <p className="details">{describeWalk(location.place, stop)}</p>}
         </div>
         <button type="button" aria-label="Close" onClick={onClose}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -81,15 +79,11 @@ export default function StopCard({ stop, location, chosenLines, onToggleLine, on
                       {destination}
                       <small>{times.join('  ')}</small>
                     </span>
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d={chosen ? 'M5 12l5 5 9-10' : 'M12 5v14M5 12h14'} />
-                    </svg>
                   </button>
                 </li>
               )
             })}
           </ul>
-          <p className="note">Times are from the timetable.</p>
         </div>
       )}
     </section>
