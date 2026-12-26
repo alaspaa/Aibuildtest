@@ -34,18 +34,24 @@ test('lists the next departures, the soonest line first', () => {
 
 test('counts trips after midnight to the day before', () => {
   const night = route('9N', { '00:30': [[YESTERDAY | TODAY, 0, 1]] })
-  expect(linesAt('a', [night], at('00:10'))[0].times).toEqual(['00:30'])
-  expect(linesAt('a', [night], at('23:50'))[0].times).toEqual(['00:30'])
+  expect(linesAt('a', [night], at('00:10'))?.[0].times).toEqual(['00:30'])
+  expect(linesAt('a', [night], at('23:50'))?.[0].times).toEqual(['00:30'])
   const early = route('9', { '00:30': [[YESTERDAY, 0]] })
-  expect(linesAt('a', [early], at('00:10'))[0].times).toEqual([])
+  expect(linesAt('a', [early], at('00:10'))).toEqual([])
 })
 
-test('keeps lines without a departure in the coming day, at the end', () => {
-  const routes = [route('8', { '09:00': [[YESTERDAY, 0]] }), route('9', { '09:30': [[TODAY, 0]] })]
-  expect(linesAt('a', routes, at('09:22')).map(({ line, times }) => [line, times])).toEqual([
-    ['9', ['09:30']],
-    ['8', []],
-  ])
+test('leaves out lines that do not leave within 6 hours', () => {
+  const routes = [
+    route('8', { '15:23': [[TODAY, 0]] }),
+    route('9', { '15:22': [[TODAY, 0]] }),
+    route('10', { '09:00': [[TODAY, 0]] }),
+  ]
+  expect(linesAt('a', routes, at('09:22'))?.map(({ line }) => line)).toEqual(['9'])
+})
+
+test('gives nothing when the timetable does not reach today', () => {
+  const old = { ...route('9', { '09:30': [[TODAY, 0]] }), dates: ['2026-12-01'] }
+  expect(linesAt('a', [old], at('09:22'))).toBeNull()
 })
 
 test('leaves out trips that end at the stop', () => {

@@ -47,6 +47,7 @@ function select(vehicle: Vehicle) {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   localStorage.clear()
 })
@@ -262,6 +263,7 @@ test('lists the stops ahead and drops them as they are passed', async () => {
 })
 
 test('lists the lines of a tapped stop, and a tap filters by them', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-24T09:20:00+02:00'))
   vi.stubGlobal('fetch', async () => Response.json({ ...route, line: '9' }))
   render(<App />)
   act(() =>

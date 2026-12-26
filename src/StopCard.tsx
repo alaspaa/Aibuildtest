@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { linesAt } from './departures.ts'
+import { HOURS_AHEAD, linesAt } from './departures.ts'
 import { loadRoute } from './route.ts'
 import type { MapStop, RouteData } from './route.ts'
 import type { UserLocation } from './userLocation.ts'
@@ -64,10 +64,11 @@ export default function StopCard({ stop, location, chosenLines, onToggleLine, on
       </div>
       {routes === null && <p className="next">Loading lines…</p>}
       {routes === 'failed' && <p className="next">Lines could not be loaded</p>}
-      {Array.isArray(routes) && lines.length === 0 && (
-        <p className="next">Nothing leaves from this stop in the coming days</p>
+      {lines === null && <p className="next">The timetable is out of date</p>}
+      {Array.isArray(routes) && lines?.length === 0 && (
+        <p className="next">Nothing leaves from this stop in the next {HOURS_AHEAD} hours</p>
       )}
-      {lines.length > 0 && (
+      {lines && lines.length > 0 && (
         <div className="lines">
           <p className="note">Tap a line to see its vehicles. Times are from the timetable.</p>
           <ul aria-label="Lines from this stop">
@@ -79,7 +80,7 @@ export default function StopCard({ stop, location, chosenLines, onToggleLine, on
                     <strong>{line}</strong>
                     <span>
                       {destination}
-                      <small>{times.join('  ') || 'None in the next 24 hours'}</small>
+                      <small>{times.join('  ')}</small>
                     </span>
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                       <path d={chosen ? 'M5 12l5 5 9-10' : 'M12 5v14M5 12h14'} />
