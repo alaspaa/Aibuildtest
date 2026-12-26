@@ -181,7 +181,7 @@ export default function LiveMap({
       'bottom-left',
     )
     // The compass shows only while the map is turned. A tap on it puts north back up.
-    map.addControl(new NavigationControl({ showZoom: false }), 'bottom-left')
+    map.addControl(new NavigationControl({ showZoom: false }), 'bottom-right')
     map.on('dragstart', () => onProblem(''))
 
     const user = trackUser(map, { onLocation, onProblem })
