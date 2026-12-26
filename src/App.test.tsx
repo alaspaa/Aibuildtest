@@ -114,14 +114,18 @@ test('shows the selection as pills, and the choices only in the menu', async () 
   await openMenu()
   await userEvent.click(screen.getByRole('button', { name: 'Metro' }))
   await userEvent.click(screen.getByRole('button', { name: 'Tram' }))
-  await userEvent.type(screen.getByRole('searchbox', { name: 'Lines' }), 'm1, 7')
+  await userEvent.type(screen.getByRole('searchbox', { name: 'Lines' }), 'm1 7')
+  expect(screen.getByRole('searchbox', { name: 'Lines' })).toHaveValue('m1, 7')
   await userEvent.click(screen.getByRole('button', { name: 'Done' }))
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
-  const pills = screen.getByRole('button', { name: 'Change the selection' })
-  expect([...pills.children].map((pill) => pill.textContent)).toEqual(['Tram', 'Metro', 'Lines M1, 7'])
-  await userEvent.click(pills)
-  expect(screen.getByRole('dialog', { name: 'Show on the map' })).toBeInTheDocument()
+  const pills = screen.getByRole('group', { name: 'Shown on the map' })
+  expect([...pills.children].map((pill) => pill.textContent)).toEqual(['Tram', 'Metro', 'M1', '7'])
+
+  await userEvent.click(screen.getByRole('button', { name: 'Remove Metro' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Remove M1' }))
+  expect(mapProps().modes).toEqual(['tram'])
+  expect(mapProps().lines).toEqual(['7'])
 })
 
 test('closes the menu with a tap beside it', async () => {
@@ -186,7 +190,7 @@ test('remembers typed lines, until they are cleared', async () => {
 
 test('shows the connection, the count and location problems', () => {
   render(<App />)
-  const pills = screen.getByRole('button', { name: 'Change the selection' })
+  const pills = screen.getByRole('group', { name: 'Shown on the map' })
   expect(pills).toHaveTextContent('Connecting to HSL…')
 
   act(() => mapProps().onStatus({ connected: true, count: 1, selected: null }))

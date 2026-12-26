@@ -84,10 +84,12 @@ export function parseVehicle(topic: string, payload: string, now: number): Vehic
 
 /** "7, m1" becomes ["7", "M1"]. An empty list means every line. */
 export function parseLines(text: string): string[] {
-  return text
-    .toUpperCase()
-    .split(/[\s,]+/)
-    .filter(Boolean)
+  return [...new Set(text.toUpperCase().split(/[\s,]+/))].filter(Boolean)
+}
+
+/** Turns a space typed after a line into a separator: "7 " becomes "7, ". */
+export function separateLines(text: string): string {
+  return text.trimStart().replace(/[\s,]*\s[\s,]*/g, ', ')
 }
 
 export function describeDelay(delay: number): string {

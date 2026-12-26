@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { describeDelay, isShown, MODES, parseLines, parseVehicle, topicsFor, vehicleTopic } from './vehicles.ts'
+import { describeDelay, isShown, MODES, parseLines, parseVehicle, separateLines, topicsFor, vehicleTopic } from './vehicles.ts'
 import type { Mode } from './vehicles.ts'
 
 const ALL: Mode[] = MODES.map(({ id }) => id)
@@ -76,6 +76,17 @@ describe('filters', () => {
 
   test('splits lines on commas and spaces', () => {
     expect(parseLines(' 7, m1  550,')).toEqual(['7', 'M1', '550'])
+    expect(parseLines('7, 7')).toEqual(['7'])
+  })
+
+  test.each([
+    ['7 ', '7, '],
+    ['7,  ', '7, '],
+    ['7,', '7,'],
+    ['7 m1  550', '7, m1, 550'],
+    [' ', ''],
+  ])('separates lines at spaces: "%s" becomes "%s"', (typed, separated) => {
+    expect(separateLines(typed)).toBe(separated)
   })
 
   test('needs both the type and the line to match', () => {

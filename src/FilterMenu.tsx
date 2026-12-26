@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { MODES } from './vehicles.ts'
+import { MODES, separateLines } from './vehicles.ts'
 import type { Mode } from './vehicles.ts'
 
 type Props = {
@@ -10,6 +10,26 @@ type Props = {
   count: number
   onToggle: (mode: Mode) => void
   onLineText: (text: string) => void
+}
+
+type PillProps = { label: string; color?: string; onRemove: () => void }
+
+/** The whole pill removes the choice, because the cross alone is too small for a finger. */
+function Pill({ label, color, onRemove }: PillProps) {
+  return (
+    <button
+      type="button"
+      className="pill"
+      aria-label={`Remove ${label}`}
+      style={color ? { '--mode': color, color: '#ffffff' } : undefined}
+      onClick={onRemove}
+    >
+      {label}
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="m6 6 12 12M18 6 6 18" />
+      </svg>
+    </button>
+  )
 }
 
 /** The menu button, pills for what is chosen, and the dialog in which to choose it. */
@@ -27,15 +47,19 @@ export default function FilterMenu(props: Props) {
         </svg>
       </button>
 
-      <button type="button" className="pills" aria-label="Change the selection" onClick={open}>
+      <div className="pills" role="group" aria-label="Shown on the map">
         {!connected && <span className="pill">Connecting to HSL…</span>}
         {MODES.filter(({ id }) => modes.includes(id)).map(({ id, label, color }) => (
-          <span key={id} className="pill" style={{ '--mode': color, color: '#ffffff' }}>
-            {label}
-          </span>
+          <Pill key={id} label={label} color={color} onRemove={() => onToggle(id)} />
         ))}
-        {lines.length > 0 && <span className="pill">Lines {lines.join(', ')}</span>}
-      </button>
+        {lines.map((line) => (
+          <Pill
+            key={line}
+            label={line}
+            onRemove={() => onLineText(lines.filter((other) => other !== line).join(', '))}
+          />
+        ))}
+      </div>
 
       {/* A tap beside the content lands on the dialog element itself. */}
       <dialog
@@ -61,9 +85,13 @@ export default function FilterMenu(props: Props) {
           <input
             type="search"
             aria-label="Lines"
-            placeholder="Lines, e.g. 7, 550"
+            placeholder="Lines, e.g. 7 550"
             value={lineText}
-            onChange={(event) => onLineText(event.target.value)}
+            onChange={({ target }) => {
+              // Changing the text moves the cursor to the end, so only do it there.
+              const atEnd = target.selectionStart === target.value.length
+              onLineText(atEnd ? separateLines(target.value) : target.value)
+            }}
             enterKeyHint="done"
             onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
             autoComplete="off"

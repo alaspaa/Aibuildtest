@@ -62,7 +62,7 @@ export default function App() {
           Choose vehicle types from the menu, or <b>tap here to see what is near you</b>
         </button>
       )}
-      {modes.length === 0 && location.state === 'elsewhere' && (
+      {modes.length === 0 && (location.state === 'elsewhere' || location.state === 'here') && (
         <p className="hint">Choose vehicle types from the menu</p>
       )}
       {status.selected && (
@@ -76,35 +76,37 @@ export default function App() {
           onClose={() => select(null)}
         />
       )}
-      {problem && (
-        <p role="alert" className="problem">
-          {problem}
-        </p>
-      )}
-      <div className="controls">
-        <FilterMenu
-          modes={modes}
-          lines={lines}
-          lineText={lineText}
-          connected={status.connected}
-          count={status.count}
-          onToggle={toggle}
-          onLineText={(text) => {
-            setLineText(text)
-            saveLineText(text)
-          }}
-        />
-        <button
-          type="button"
-          className="round near-me"
-          aria-label={location.state === 'searching' ? undefined : 'Near me'}
-          onClick={() => map.current?.nearMe()}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M20 4 4 11l7 2 2 7z" />
-          </svg>
-          {location.state === 'searching' && 'Finding you…'}
-        </button>
+      <div className="bottom">
+        {problem && (
+          <p role="alert" className="problem">
+            {problem}
+          </p>
+        )}
+        <div className="controls">
+          <FilterMenu
+            modes={modes}
+            lines={lines}
+            lineText={lineText}
+            connected={status.connected}
+            count={status.count}
+            onToggle={toggle}
+            onLineText={(text) => {
+              setLineText(text)
+              saveLineText(text)
+            }}
+          />
+          <button
+            type="button"
+            className="round near-me"
+            aria-label={location.state === 'searching' ? undefined : 'Near me'}
+            onClick={() => map.current?.nearMe()}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 4 4 11l7 2 2 7z" />
+            </svg>
+            {location.state === 'searching' && 'Finding you…'}
+          </button>
+        </div>
       </div>
     </main>
   )
