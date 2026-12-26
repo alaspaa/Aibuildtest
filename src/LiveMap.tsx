@@ -1,11 +1,12 @@
 import { useEffect, useImperativeHandle, useRef } from 'react'
 import type { Ref } from 'react'
 import { AttributionControl, Map, NavigationControl, setWorkerUrl } from 'maplibre-gl'
-import type { GeoJSONSource, StyleSpecification } from 'maplibre-gl'
+import type { ExpressionSpecification, GeoJSONSource, StyleSpecification } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { openFeed } from './feed.ts'
 import type { Feed } from './feed.ts'
+import { loadStops } from './route.ts'
 import type { TripAhead } from './route.ts'
 import { trackUser } from './userLocation.ts'
 import type { UserLocation } from './userLocation.ts'
@@ -30,6 +31,9 @@ const STALE_MS = 2 * 60 * 1000
 const MARKER_PX = 44
 const IMAGE_SCALE = 2
 const LABEL_ZOOM = 12
+/** From here on, all stops of the chosen types show. Further out they would cover the map. */
+const STOPS_ZOOM = 13.5
+const STOP_NAMES_ZOOM = 15.5
 /** Degrees. Coarse, to limit how many marker images are kept. */
 const HEADING_STEP = 30
 
@@ -187,6 +191,7 @@ export default function LiveMap({
     const vehicles = new globalThis.Map<string, Vehicle>()
     let feed: Feed | null = null
     let connected = false
+    let stopsLoaded = false
 
     function draw() {
       const source = map.getSource<GeoJSONSource>('vehicles')
@@ -245,6 +250,41 @@ export default function LiveMap({
     }
     refreshTrip.current = drawTrip
 
+    function showStops() {
+      const { modes, selectedId } = view.current
+      if (!map.getLayer('all-stops')) return
+      // A selected vehicle's own stops stand out better without the others.
+      const shown = selectedId ? [] : [...modes]
+      for (const layer of ['all-stops', 'stop-names']) {
+        if (map.getLayer(layer)) map.setFilter(layer, ['in', ['get', 'mode'], ['literal', shown]])
+      }
+      if (stopsLoaded || modes.length === 0 || map.getZoom() < STOPS_ZOOM) return
+      stopsLoaded = true
+      loadStops()
+        .then((stops) => {
+          if (removed) return
+          map.getSource<GeoJSONSource>('all-stops')?.setData({
+            type: 'FeatureCollection',
+            features: stops.map(({ id, name, lat, lng, mode }) => ({
+              type: 'Feature',
+              geometry: { type: 'Point', coordinates: [lng, lat] },
+              properties: { id, name, mode },
+            })),
+          })
+          // The background marks bus stops too, but not all of them and in other places.
+          for (const id of map.getLayersOrder()) {
+            const filter = map.getFilter(id)
+            if (!id.startsWith('poi_') || !filter) continue
+            const notBus: ExpressionSpecification = ['!=', ['get', 'class'], 'bus']
+            map.setFilter(id, ['all', filter as ExpressionSpecification, notBus])
+          }
+        })
+        // Tries again when the map next moves.
+        .catch(() => {
+          stopsLoaded = false
+        })
+    }
+
     function follow() {
       const bounds = boundsOf(map)
       const { modes, selectedId } = view.current
@@ -256,6 +296,7 @@ export default function LiveMap({
       const topics = topicsFor(bounds, modes)
       feed?.setTopics(selectedId ? [...topics, vehicleTopic(selectedId)] : topics)
       draw()
+      showStops()
     }
     refresh.current = follow
 
@@ -284,10 +325,47 @@ export default function LiveMap({
     let hasStyle = false
     map.on('style.load', () => {
       hasStyle = true
-      for (const source of ['path', 'stops', 'vehicles']) {
+      for (const source of ['all-stops', 'path', 'stops', 'vehicles']) {
         map.addSource(source, {
           type: 'geojson',
           data: { type: 'FeatureCollection', features: [] },
+        })
+      }
+      map.addLayer({
+        id: 'all-stops',
+        type: 'circle',
+        source: 'all-stops',
+        minzoom: STOPS_ZOOM,
+        paint: {
+          'circle-color': '#ffffff',
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], STOPS_ZOOM, 2.5, 16, 6],
+          'circle-opacity': 0.7,
+          'circle-stroke-color': [
+            'match',
+            ['get', 'mode'],
+            ...MODES.flatMap(({ id, color }) => [id, color]),
+            '#000000',
+          ] as unknown as ExpressionSpecification,
+          'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], STOPS_ZOOM, 1.25, 16, 2.5],
+          'circle-stroke-opacity': 0.6,
+        },
+      })
+      // The plain background comes without letters.
+      if (map.getStyle().glyphs) {
+        map.addLayer({
+          id: 'stop-names',
+          type: 'symbol',
+          source: 'all-stops',
+          minzoom: STOP_NAMES_ZOOM,
+          layout: {
+            'text-field': ['get', 'name'],
+            'text-font': ['Noto Sans Italic'],
+            'text-size': 12,
+            'text-max-width': 9,
+            'text-anchor': 'left',
+            'text-offset': [0.9, 0],
+          },
+          paint: { 'text-color': '#4b5a66', 'text-halo-color': '#ffffff', 'text-halo-width': 1 },
         })
       }
       // The white edge keeps the line apart from the roads below it.
@@ -348,6 +426,7 @@ export default function LiveMap({
       })
       draw()
       drawTrip()
+      showStops()
     })
     map.on('click', ({ point }) => {
       if (!map.getLayer('vehicles')) return

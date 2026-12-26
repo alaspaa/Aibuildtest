@@ -1,4 +1,4 @@
-import type { Vehicle } from './vehicles.ts'
+import type { Mode, Vehicle } from './vehicles.ts'
 
 /** Latitude, longitude and kilometres from the start of the path. */
 type PathPoint = [lat: number, lng: number, km: number]
@@ -54,6 +54,15 @@ async function fetchRoute(id: string): Promise<RouteData> {
   if (route) return route
   // Some trips, such as those to a depot, use a route that the timetable does not list.
   return { stops: (await fetchJson('_stops.json')) ?? {}, dates: [], paths: {}, patterns: [] }
+}
+
+/** Every stop with departures in the coming days. */
+export async function loadStops(): Promise<(Omit<Stop, 'time'> & { mode: Mode })[]> {
+  const stops: Record<string, [name: string, lat: number, lng: number, mode?: Mode]> =
+    (await fetchJson('_stops.json')) ?? {}
+  return Object.entries(stops).flatMap(([id, [name, lat, lng, mode]]) =>
+    mode ? [{ id, name, lat, lng, mode }] : [],
+  )
 }
 
 const loaded = new Map<string, Promise<RouteData>>()

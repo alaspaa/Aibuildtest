@@ -22,6 +22,8 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const MIN_ROUTES = 200
 /** How far a simplified path may be from the real one, in metres. */
 const PATH_TOLERANCE = 3
+/** GTFS route types to the app's vehicle types. All others are buses. */
+const MODES = { 0: 'tram', 900: 'tram', 1: 'metro', 109: 'train', 4: 'ferry' }
 const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
 
 function splitCsv(line) {
@@ -196,6 +198,13 @@ export async function buildRoutes(read) {
   )
   for (const trip of trips.values()) addTrip(trip)
 
+  // Stops without a type have no departures in the coming days.
+  await read('routes', ['route_id', 'route_type'], (id, type) => {
+    for (const { stops } of routes.get(id)?.values() ?? []) {
+      for (const stop of stops) allStops.get(stop)[3] ??= MODES[type] ?? 'bus'
+    }
+  })
+
   const shapes = new Map()
   for (const patterns of routes.values()) {
     for (const { shape } of patterns.values()) shapes.set(shape, [])
@@ -218,7 +227,7 @@ export async function buildRoutes(read) {
       (a, b) => Object.keys(b.trips).length - Object.keys(a.trips).length,
     )
     const used = new Set(sorted.flatMap(({ stops }) => stops))
-    const stops = Object.fromEntries([...used].map((id) => [id, allStops.get(id)]))
+    const stops = Object.fromEntries([...used].map((id) => [id, allStops.get(id).slice(0, 3)]))
     const paths = Object.fromEntries(sorted.map(({ shape }) => [shape, shapes.get(shape)]))
     return [route, { stops, dates, paths, patterns: sorted }]
   })
