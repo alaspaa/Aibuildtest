@@ -126,7 +126,7 @@ main {
 }
 
 .controls button,
-.controls dialog {
+.controls dialog[open] {
   pointer-events: auto;
 }
 
@@ -216,6 +216,8 @@ main {
 }
 
 dialog {
+  /* The middle of the menu button, which the dialog grows out of and shrinks back into. */
+  --button: calc(100% - 1.5rem) calc(100% - 5.25rem);
   width: 14rem;
   /* Where its button is, so that the thumb is there already. */
   margin: auto max(0.75rem, env(safe-area-inset-right))
@@ -226,10 +228,56 @@ dialog {
   background: var(--overlay);
   backdrop-filter: var(--overlay-blur);
   color: var(--text);
+  clip-path: circle(1.5rem at var(--button));
+  transition:
+    clip-path 0.3s cubic-bezier(0.3, 0, 0.1, 1),
+    display 0.3s allow-discrete,
+    overlay 0.3s allow-discrete;
+}
+
+dialog[open] {
+  clip-path: circle(125% at var(--button));
 }
 
 dialog::backdrop {
   background: rgb(0 0 0 / 45%);
+  opacity: 0;
+  transition:
+    opacity 0.3s,
+    display 0.3s allow-discrete,
+    overlay 0.3s allow-discrete;
+}
+
+dialog[open]::backdrop {
+  opacity: 1;
+}
+
+.filters {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+[open] > .filters {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog[open] {
+    clip-path: circle(1.5rem at var(--button));
+  }
+
+  dialog[open]::backdrop,
+  [open] > .filters {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog,
+  dialog::backdrop,
+  .filters {
+    transition: none;
+  }
 }
 
 .filters {
