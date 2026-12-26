@@ -19,16 +19,9 @@ body {
   color: var(--text);
 }
 
-.app {
-  display: flex;
-  flex-direction: column;
-  height: 100dvh;
-}
-
 main {
   position: relative;
-  flex: 1;
-  min-height: 0;
+  height: 100dvh;
 }
 
 .map {
@@ -39,9 +32,14 @@ main {
   font-size: 0.6875rem;
 }
 
+.map .maplibregl-ctrl-bottom-left {
+  bottom: env(safe-area-inset-bottom);
+}
+
 /* The compass, sized for a finger. */
-.map .maplibregl-ctrl-group {
-  margin: 0 0 0.5rem 0.75rem;
+.map .maplibregl-ctrl-bottom-left .maplibregl-ctrl-group {
+  /* Above the menu button. */
+  margin: 0 0 4.25rem 0.75rem;
   border-radius: 50%;
   overflow: hidden;
 }
@@ -82,16 +80,33 @@ main {
   content: '';
 }
 
-.near-me {
+/* The menu button, the chosen types and "near me". Touches in the gaps reach the map. */
+.controls {
   position: absolute;
   right: max(0.75rem, env(safe-area-inset-right));
   /* Above the map's credits, which take two lines on narrow phones. */
-  bottom: 2.75rem;
+  bottom: calc(2.75rem + env(safe-area-inset-bottom));
+  left: max(0.75rem, env(safe-area-inset-left));
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 0.5rem;
-  min-height: 3rem;
-  padding: 0 1.125rem 0 0.875rem;
+  pointer-events: none;
+}
+
+.controls button,
+.controls dialog {
+  pointer-events: auto;
+}
+
+.round {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-width: 3rem;
+  height: 3rem;
+  padding: 0 0.875rem;
   border: 0;
   border-radius: 1.5rem;
   background: var(--surface);
@@ -102,9 +117,111 @@ main {
   touch-action: manipulation;
 }
 
-.near-me svg {
+.round svg {
   width: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.near-me {
+  margin-left: auto;
+}
+
+.near-me svg {
   fill: currentColor;
+  stroke: none;
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 0.375rem;
+  min-width: 0;
+  min-height: 3rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  touch-action: manipulation;
+}
+
+.pills:empty {
+  display: none;
+}
+
+.pill {
+  max-width: 100%;
+  padding: 0.1875rem 0.625rem;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: var(--mode, var(--surface));
+  box-shadow: 0 1px 6px rgb(0 0 0 / 30%);
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.problem {
+  position: absolute;
+  right: max(0.75rem, env(safe-area-inset-right));
+  bottom: calc(7.5rem + env(safe-area-inset-bottom));
+  left: max(0.75rem, env(safe-area-inset-left));
+  max-width: 28rem;
+  margin: 0;
+  padding: 0.75rem;
+  border-radius: 0.875rem;
+  background: var(--surface);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 25%);
+}
+
+dialog {
+  width: calc(100% - 1.5rem);
+  max-width: 28rem;
+  /* Low on the screen, within reach of a thumb. */
+  margin: auto auto calc(0.75rem + env(safe-area-inset-bottom));
+  padding: 0;
+  border: 0;
+  border-radius: 1.25rem;
+  background: var(--surface);
+  color: var(--text);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+.filters {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem;
+}
+
+.filters h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.filters-end {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.filters-end button {
+  min-height: 2.75rem;
+  padding: 0 1.25rem;
+  border: 0;
+  border-radius: 1.375rem;
+  background: var(--text);
+  color: var(--surface);
+  font: inherit;
+  font-weight: 600;
+  touch-action: manipulation;
 }
 
 /* The map stays light in dark mode, so its controls do too. */
@@ -323,17 +440,6 @@ main {
   background: var(--mode);
 }
 
-footer {
-  display: grid;
-  gap: 0.5rem;
-  padding: 0.75rem max(0.75rem, env(safe-area-inset-right))
-    calc(0.75rem + env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
-}
-
-footer p {
-  margin: 0;
-}
-
 .modes {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -371,15 +477,9 @@ input {
   outline-offset: 2px;
 }
 
-.lines {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
 /* The inherited 16px text keeps iOS from zooming the page on focus. */
 input {
-  flex: 1;
+  width: 100%;
   padding: 0 0.75rem;
 }
 

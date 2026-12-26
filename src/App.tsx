@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
+import FilterMenu from './FilterMenu.tsx'
 import LiveMap from './LiveMap.tsx'
 import type { MapHandle, MapStatus } from './LiveMap.tsx'
 import { loadLineText, loadModes, saveLineText, saveModes } from './preferences.ts'
@@ -41,86 +42,70 @@ export default function App() {
     saveModes(next)
   }
 
-  const statusText = status.connected
-    ? `${status.count} ${status.count === 1 ? 'vehicle' : 'vehicles'} in view`
-    : 'Connecting to HSL…'
-
   return (
-    <div className="app">
-      <main>
-        <h1 className="visually-hidden">Live HSL vehicle map</h1>
-        <LiveMap
-          ref={map}
+    <main>
+      <h1 className="visually-hidden">Live HSL vehicle map</h1>
+      <LiveMap
+        ref={map}
+        modes={modes}
+        lines={lines}
+        selectedId={selectedId}
+        trip={trip === 'failed' ? null : trip}
+        pickedStopId={pickedStopId}
+        onSelect={select}
+        onStatus={setStatus}
+        onLocation={setLocation}
+        onProblem={setProblem}
+      />
+      {modes.length === 0 && location.state === 'none' && (
+        <button type="button" className="hint" onClick={() => map.current?.nearMe()}>
+          Choose vehicle types from the menu, or <b>tap here to see what is near you</b>
+        </button>
+      )}
+      {modes.length === 0 && location.state === 'elsewhere' && (
+        <p className="hint">Choose vehicle types from the menu</p>
+      )}
+      {status.selected && (
+        <VehicleCard
+          vehicle={status.selected}
+          trip={trip}
+          location={location}
+          pickedStopId={pickedStopId}
+          onPickStop={setPickedStopId}
+          onFindUser={() => map.current?.findUser()}
+          onClose={() => select(null)}
+        />
+      )}
+      {problem && (
+        <p role="alert" className="problem">
+          {problem}
+        </p>
+      )}
+      <div className="controls">
+        <FilterMenu
           modes={modes}
           lines={lines}
-          selectedId={selectedId}
-          trip={trip === 'failed' ? null : trip}
-          pickedStopId={pickedStopId}
-          onSelect={select}
-          onStatus={setStatus}
-          onLocation={setLocation}
-          onProblem={setProblem}
+          lineText={lineText}
+          connected={status.connected}
+          count={status.count}
+          onToggle={toggle}
+          onLineText={(text) => {
+            setLineText(text)
+            saveLineText(text)
+          }}
         />
-        {modes.length === 0 && location.state === 'none' && (
-          <button type="button" className="hint" onClick={() => map.current?.nearMe()}>
-            Choose a vehicle type below, or <b>tap here to see what is near you</b>
-          </button>
-        )}
-        {modes.length === 0 && location.state === 'elsewhere' && (
-          <p className="hint">Choose a vehicle type below</p>
-        )}
-        <button type="button" className="near-me" onClick={() => map.current?.nearMe()}>
+        <button
+          type="button"
+          className="round near-me"
+          aria-label={location.state === 'searching' ? undefined : 'Near me'}
+          onClick={() => map.current?.nearMe()}
+        >
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M20 4 4 11l7 2 2 7z" />
           </svg>
-          {location.state === 'searching' ? 'Finding you…' : 'Near me'}
+          {location.state === 'searching' && 'Finding you…'}
         </button>
-        {status.selected && (
-          <VehicleCard
-            vehicle={status.selected}
-            trip={trip}
-            location={location}
-            pickedStopId={pickedStopId}
-            onPickStop={setPickedStopId}
-            onFindUser={() => map.current?.findUser()}
-            onClose={() => select(null)}
-          />
-        )}
-      </main>
-
-      <footer>
-        {problem && <p role="alert">{problem}</p>}
-        <div className="modes" role="group" aria-label="Vehicle types">
-          {MODES.map(({ id, label, color }) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={modes.includes(id)}
-              style={{ '--mode': color }}
-              onClick={() => toggle(id)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="lines">
-          <input
-            type="search"
-            aria-label="Lines"
-            placeholder="Lines, e.g. 7, 550"
-            value={lineText}
-            onChange={(event) => {
-              setLineText(event.target.value)
-              saveLineText(event.target.value)
-            }}
-            enterKeyHint="done"
-            onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
-            autoComplete="off"
-            autoCapitalize="characters"
-          />
-          <span className="status">{statusText}</span>
-        </div>
-      </footer>
-    </div>
+      </div>
+    </main>
   )
 }
