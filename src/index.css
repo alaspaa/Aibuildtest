@@ -2,10 +2,10 @@
   color-scheme: light dark;
   --surface: light-dark(#ffffff, #14191d);
   /* What lies over the map lets it through, blurred so that text stays readable. */
-  --overlay: light-dark(rgb(255 255 255 / 72%), rgb(20 25 29 / 78%));
+  --overlay: light-dark(rgb(255 255 255 / 58%), rgb(20 25 29 / 64%));
   --overlay-blur: blur(14px) saturate(1.4);
   --text: light-dark(#1b2126, #e8ecef);
-  --muted: light-dark(#414a51, #c3cbd1);
+  --muted: light-dark(#414a51, #d3d9de);
   --line: light-dark(rgb(27 33 38 / 28%), rgb(232 236 239 / 30%));
   font-family: system-ui, sans-serif;
   line-height: 1.4;
@@ -449,13 +449,9 @@ dialog::backdrop {
   border-top: 1px solid var(--line);
 }
 
-.lines .note {
-  padding: 0.625rem 0.75rem 0.25rem;
-}
-
 .lines ul {
   margin: 0;
-  padding: 0 0 0.375rem;
+  padding: 0.25rem 0;
   list-style: none;
 }
 

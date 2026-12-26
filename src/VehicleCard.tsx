@@ -46,7 +46,6 @@ function Stops(props: StopsProps) {
         </svg>
       </summary>
       <div className="stops">
-        <p className="note">Tap a stop for the walking time.</p>
         <ol aria-label="Upcoming stops">
           {stops.map((stop, index) => {
             const picked = stop.id === pickedStopId

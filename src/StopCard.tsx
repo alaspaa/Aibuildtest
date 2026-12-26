@@ -70,7 +70,6 @@ export default function StopCard({ stop, location, chosenLines, onToggleLine, on
       )}
       {lines && lines.length > 0 && (
         <div className="lines">
-          <p className="note">Tap a line to see its vehicles. Times are from the timetable.</p>
           <ul aria-label="Lines from this stop">
             {lines.map(({ line, destination, times }) => {
               const chosen = chosenLines.includes(line.toUpperCase())
@@ -90,6 +89,7 @@ export default function StopCard({ stop, location, chosenLines, onToggleLine, on
               )
             })}
           </ul>
+          <p className="note">Times are from the timetable.</p>
         </div>
       )}
     </section>
