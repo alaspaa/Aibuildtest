@@ -45,33 +45,35 @@ function Stops(props: StopsProps) {
           <path d="M6 9l6 6 6-6" />
         </svg>
       </summary>
-      <p className="note">Tap a stop for the walking time.</p>
-      <ol aria-label="Upcoming stops">
-        {stops.map((stop, index) => {
-          const picked = stop.id === pickedStopId
-          return (
-            <li key={`${stop.id} ${stops.length - index}`} className={picked ? 'picked' : ''}>
-              <button
-                type="button"
-                className="stop"
-                aria-expanded={picked}
-                onClick={() => onPickStop(picked ? null : stop.id)}
-              >
-                <span>{stop.name}</span>
-                {stop.time && <time>{stop.time}</time>}
-              </button>
-              {picked && <Walk stop={stop} {...props} />}
-            </li>
-          )
-        })}
-      </ol>
-      {next.time && (
-        <p className="note">
-          {vehicle.delay === null
-            ? 'Times are from the timetable. This vehicle does not report delays.'
-            : 'Times are estimates: the timetable plus the current delay.'}
-        </p>
-      )}
+      <div className="stops">
+        <p className="note">Tap a stop for the walking time.</p>
+        <ol aria-label="Upcoming stops">
+          {stops.map((stop, index) => {
+            const picked = stop.id === pickedStopId
+            return (
+              <li key={`${stop.id} ${stops.length - index}`} className={picked ? 'picked' : ''}>
+                <button
+                  type="button"
+                  className="stop"
+                  aria-expanded={picked}
+                  onClick={() => onPickStop(picked ? null : stop.id)}
+                >
+                  <span>{stop.name}</span>
+                  {stop.time && <time>{stop.time}</time>}
+                </button>
+                {picked && <Walk stop={stop} {...props} />}
+              </li>
+            )
+          })}
+        </ol>
+        {next.time && (
+          <p className="note">
+            {vehicle.delay === null
+              ? 'Times are from the timetable. This vehicle does not report delays.'
+              : 'Times are estimates: the timetable plus the current delay.'}
+          </p>
+        )}
+      </div>
     </details>
   )
 }
