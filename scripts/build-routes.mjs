@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { pathToFileURL } from 'node:url'
 
 const GTFS_URL = 'https://infopalvelut.storage.hsldev.com/gtfs/hsl.zip'
 // Raise the version when the format changes, so that pages still open with the old code
@@ -95,7 +96,8 @@ function simplify(points) {
 
 const round = (degrees) => Math.round(degrees * 1e5) / 1e5
 
-async function buildRoutes(zip) {
+/** The read function gives the rows of a timetable table, like readTable without the zip. */
+export async function buildRoutes(read) {
   // Yesterday is included for trips that run past midnight.
   const dates = Array.from({ length: DAYS_AHEAD + 2 }, (_, day) =>
     new Date(Date.now() + (day - 1) * DAY_MS).toISOString().slice(0, 10),
@@ -106,14 +108,12 @@ async function buildRoutes(zip) {
   // Service id to the days it runs, as one bit for each of the dates above.
   const services = new Map()
   const trips = new Map()
-  await readTable(
-    zip,
+  await read(
     'stops',
     ['stop_id', 'stop_name', 'stop_lat', 'stop_lon'],
     (id, name, lat, lng) => allStops.set(id, [name, round(Number(lat)), round(Number(lng))]),
   )
-  await readTable(
-    zip,
+  await read(
     'calendar',
     ['service_id', 'start_date', 'end_date', ...WEEKDAYS],
     (id, start, end, ...days) => {
@@ -125,8 +125,7 @@ async function buildRoutes(zip) {
     },
   )
   // Holidays: 1 adds a day to the service, 2 removes it.
-  await readTable(
-    zip,
+  await read(
     'calendar_dates',
     ['service_id', 'date', 'exception_type'],
     (id, date, type) => {
@@ -136,24 +135,21 @@ async function buildRoutes(zip) {
       services.set(id, type === '1' ? mask | (1 << day) : mask & ~(1 << day))
     },
   )
-  await readTable(
-    zip,
+  await read(
     'trips',
     ['trip_id', 'route_id', 'direction_id', 'service_id', 'shape_id'],
     (id, route, direction, service, shape) => {
       const days = services.get(service)
       // The live feed numbers directions 1 and 2, the timetable 0 and 1.
-      if (days) trips.set(id, { route, direction: Number(direction) + 1, days, shape })
+      if (days) trips.set(id, { route, direction: Number(direction) + 1, days, shape, stops: [] })
     },
   )
 
   const routes = new Map()
-  let tripId = null
-  let trip = null
-  let stops = []
 
-  function finishTrip() {
-    if (!trip || stops.length === 0) return
+  function addTrip(trip) {
+    const { stops } = trip
+    if (stops.length === 0) return
     stops.sort((a, b) => a[0] - b[0])
     const ids = stops.map(([, id]) => id)
     const departures = stops.map(([, , , departure]) => departure)
@@ -187,30 +183,24 @@ async function buildRoutes(zip) {
     else trips[start].push([trip.days, index])
   }
 
-  await readTable(
-    zip,
+  await read(
     'stop_times',
     ['trip_id', 'departure_time', 'stop_id', 'stop_sequence', 'shape_dist_traveled'],
     (id, departure, stop, sequence, distance) => {
-      if (id !== tripId) {
-        finishTrip()
-        tripId = id
-        trip = trips.get(id)
-        stops = []
-      }
-      if (!trip) return
       const [hours, minutes] = departure.split(':')
-      stops.push([Number(sequence), stop, Number(distance), Number(hours) * 60 + Number(minutes)])
+      // The rows of different trips can be mixed, so a trip is complete only at the end.
+      trips
+        .get(id)
+        ?.stops.push([Number(sequence), stop, Number(distance), Number(hours) * 60 + Number(minutes)])
     },
   )
-  finishTrip()
+  for (const trip of trips.values()) addTrip(trip)
 
   const shapes = new Map()
   for (const patterns of routes.values()) {
     for (const { shape } of patterns.values()) shapes.set(shape, [])
   }
-  await readTable(
-    zip,
+  await read(
     'shapes',
     ['shape_id', 'shape_pt_lat', 'shape_pt_lon', 'shape_dist_traveled'],
     (id, lat, lng, distance) => {
@@ -235,25 +225,29 @@ async function buildRoutes(zip) {
   return { files, allStops }
 }
 
-const temporary = await mkdtemp(join(tmpdir(), 'gtfs-'))
-try {
-  let zip = process.argv[2]
-  if (!zip) {
-    zip = join(temporary, 'hsl.zip')
-    const response = await fetch(GTFS_URL)
-    if (!response.ok) throw new Error(`${GTFS_URL} answered ${response.status}`)
-    await pipeline(Readable.fromWeb(response.body), createWriteStream(zip))
-  }
-  const { files, allStops } = await buildRoutes(zip)
-  if (files.length < MIN_ROUTES) throw new Error(`Only ${files.length} routes in the timetable`)
+async function main() {
+  const temporary = await mkdtemp(join(tmpdir(), 'gtfs-'))
+  try {
+    let zip = process.argv[2]
+    if (!zip) {
+      zip = join(temporary, 'hsl.zip')
+      const response = await fetch(GTFS_URL)
+      if (!response.ok) throw new Error(`${GTFS_URL} answered ${response.status}`)
+      await pipeline(Readable.fromWeb(response.body), createWriteStream(zip))
+    }
+    const { files, allStops } = await buildRoutes((...table) => readTable(zip, ...table))
+    if (files.length < MIN_ROUTES) throw new Error(`Only ${files.length} routes in the timetable`)
 
-  await rm('public/timetable', { recursive: true, force: true })
-  await mkdir(OUTPUT, { recursive: true })
-  for (const [route, data] of files) {
-    await writeFile(join(OUTPUT, `${route}.json`), JSON.stringify(data))
+    await rm('public/timetable', { recursive: true, force: true })
+    await mkdir(OUTPUT, { recursive: true })
+    for (const [route, data] of files) {
+      await writeFile(join(OUTPUT, `${route}.json`), JSON.stringify(data))
+    }
+    await writeFile(join(OUTPUT, '_stops.json'), JSON.stringify(Object.fromEntries(allStops)))
+    console.log(`Wrote ${files.length} routes to ${OUTPUT}`)
+  } finally {
+    await rm(temporary, { recursive: true, force: true })
   }
-  await writeFile(join(OUTPUT, '_stops.json'), JSON.stringify(Object.fromEntries(allStops)))
-  console.log(`Wrote ${files.length} routes to ${OUTPUT}`)
-} finally {
-  await rm(temporary, { recursive: true, force: true })
 }
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main()
