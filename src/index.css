@@ -47,9 +47,9 @@ main {
   bottom: env(safe-area-inset-bottom);
 }
 
-/* The compass, above "near me" and with its looks. */
+/* The compass, above the menu button and with its looks. */
 .map .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group {
-  margin: 0 max(0.75rem, env(safe-area-inset-right)) 6.5rem 0;
+  margin: 0 max(0.75rem, env(safe-area-inset-right)) 10.25rem 0;
   border-radius: 50%;
   overflow: hidden;
   background: var(--overlay);
@@ -114,7 +114,15 @@ main {
   display: flex;
   align-items: flex-end;
   gap: 0.5rem;
+  position: relative;
   min-width: 0;
+}
+
+/* The buttons stack up on the right, within reach of the thumb. */
+.menu-button {
+  position: absolute;
+  right: 0;
+  bottom: 3.75rem;
 }
 
 .controls button,
@@ -198,7 +206,8 @@ main {
 
 .problem {
   max-width: 28rem;
-  margin: 0;
+  /* Beside the menu button. */
+  margin: 0 3.5rem 0 0;
   padding: 0.75rem;
   border-radius: 0.875rem;
   background: var(--overlay);
@@ -207,10 +216,10 @@ main {
 }
 
 dialog {
-  width: calc(100% - 1.5rem);
-  max-width: 28rem;
-  /* Low on the screen, within reach of a thumb. */
-  margin: auto auto calc(0.75rem + env(safe-area-inset-bottom));
+  width: 14rem;
+  /* Where its button is, so that the thumb is there already. */
+  margin: auto max(0.75rem, env(safe-area-inset-right))
+    calc(2.75rem + env(safe-area-inset-bottom)) auto;
   padding: 0;
   border: 0;
   border-radius: 1.25rem;
@@ -236,6 +245,7 @@ dialog::backdrop {
 
 .filters-end {
   display: flex;
+  gap: 0.75rem;
   align-items: center;
   justify-content: space-between;
 }
@@ -493,14 +503,15 @@ dialog::backdrop {
 /* Narrow and low on the right, within reach of the thumb. LiveMap.tsx knows its width too. */
 .stop-card {
   top: auto;
-  /* Above "near me", and above the compass while that shows. */
+  /* Above "near me". */
   bottom: calc(6.5rem + env(safe-area-inset-bottom));
   left: auto;
   width: 14rem;
 }
 
-.turned ~ .stop-card {
-  bottom: calc(10.25rem + env(safe-area-inset-bottom));
+/* It takes the place of these. */
+main:has(.stop-card) :is(.menu-button, .maplibregl-ctrl-group) {
+  display: none;
 }
 
 /* One row of pills, so that they do not grow over the card. */
@@ -546,7 +557,6 @@ main:has(.stop-card) .pill {
 
 .modes {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
   gap: 0.375rem;
 }
 

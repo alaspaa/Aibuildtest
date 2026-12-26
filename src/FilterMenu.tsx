@@ -41,7 +41,7 @@ export default function FilterMenu(props: Props) {
 
   return (
     <>
-      <button type="button" className="round" aria-label="Choose vehicles" onClick={open}>
+      <button type="button" className="round menu-button" aria-label="Choose vehicles" onClick={open}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4 7h16M4 12h16M4 17h16" />
         </svg>
