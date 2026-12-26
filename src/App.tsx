@@ -3,6 +3,8 @@ import FilterMenu from './FilterMenu.tsx'
 import LiveMap from './LiveMap.tsx'
 import type { MapHandle, MapStatus } from './LiveMap.tsx'
 import { loadLineText, loadModes, saveLineText, saveModes } from './preferences.ts'
+import type { MapStop } from './route.ts'
+import StopCard from './StopCard.tsx'
 import type { UserLocation } from './userLocation.ts'
 import { useTripAhead } from './useTripAhead.ts'
 import VehicleCard from './VehicleCard.tsx'
@@ -25,6 +27,7 @@ export default function App() {
   })
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [pickedStopId, setPickedStopId] = useState<string | null>(null)
+  const [selectedStop, setSelectedStop] = useState<MapStop | null>(null)
   const [problem, setProblem] = useState('')
   const trip = useTripAhead(status.selected)
   const lines = useMemo(() => parseLines(lineText), [lineText])
@@ -35,6 +38,17 @@ export default function App() {
     setSelectedId(id)
     setPickedStopId(null)
   }, [])
+
+  function changeLines(text: string) {
+    setLineText(text)
+    saveLineText(text)
+  }
+
+  function toggleLine(line: string) {
+    const name = line.toUpperCase()
+    const next = lines.includes(name) ? lines.filter((id) => id !== name) : [...lines, name]
+    changeLines(next.join(', '))
+  }
 
   function toggle(mode: Mode) {
     const next = modes.includes(mode) ? modes.filter((id) => id !== mode) : [...modes, mode]
@@ -52,7 +66,9 @@ export default function App() {
         selectedId={selectedId}
         trip={trip === 'failed' ? null : trip}
         pickedStopId={pickedStopId}
+        selectedStopId={selectedStop?.id ?? null}
         onSelect={select}
+        onSelectStop={setSelectedStop}
         onStatus={setStatus}
         onLocation={setLocation}
         onProblem={setProblem}
@@ -76,6 +92,16 @@ export default function App() {
           onClose={() => select(null)}
         />
       )}
+      {selectedStop && (
+        <StopCard
+          key={selectedStop.id}
+          stop={selectedStop}
+          location={location}
+          chosenLines={lines}
+          onToggleLine={toggleLine}
+          onClose={() => setSelectedStop(null)}
+        />
+      )}
       <div className="bottom">
         {problem && (
           <p role="alert" className="problem">
@@ -90,10 +116,7 @@ export default function App() {
             connected={status.connected}
             count={status.count}
             onToggle={toggle}
-            onLineText={(text) => {
-              setLineText(text)
-              saveLineText(text)
-            }}
+            onLineText={changeLines}
           />
           <button
             type="button"

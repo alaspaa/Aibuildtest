@@ -46,7 +46,7 @@ test('keeps trips whole when their rows are mixed, as in the metro', async () =>
       ],
       calendar_dates: [{ service_id: 's', date: compactDay(1), exception_type: 2 }],
       trips: [trip('first'), trip('second')],
-      routes: [{ route_id: '31M1', route_type: 1 }],
+      routes: [{ route_id: '31M1', route_short_name: 'M1', route_type: 1 }],
       stop_times: [
         stopTime('first', 1, '23:56:00', 'a'),
         stopTime('second', 1, '24:06:00', 'a'),
@@ -64,14 +64,15 @@ test('keeps trips whole when their rows are mixed, as in the metro', async () =>
     }),
   )
 
-  expect(allStops.get('a')).toEqual(['A', 60, 24, 'metro'])
+  expect(allStops.get('a')).toEqual(['A', 60, 24, 'metro', ['31M1']])
   expect(allStops.get('unused')).toHaveLength(3)
 
-  const [[route, { patterns, dates }]] = files
+  const [[route, { line, patterns, dates }]] = files
+  expect(line).toBe('M1')
   expect(route).toBe('31M1')
   expect(patterns).toHaveLength(1)
   expect(patterns[0]).toMatchObject({ direction: 1, stops: ['a', 'b', 'c'], minutes: [[0, 2, 5]] })
   // Every day but tomorrow, which is the third date.
   const days = (2 ** dates.length - 1) & ~0b100
-  expect(patterns[0].trips).toEqual({ '23:56': [[days, 0]], '00:06': [[days, 0]] })
+  expect(patterns[0].trips).toEqual({ '23:56': [[days, 0]], '00:06': [[days, 0, 1]] })
 })

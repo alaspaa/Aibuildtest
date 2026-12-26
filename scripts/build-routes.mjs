@@ -167,7 +167,8 @@ export async function buildRoutes(read) {
         shape: trip.shape,
         // Minutes from the trip's start to each stop. Many trips share the same ones.
         minutes: [],
-        // Start time to the trips that leave then: the days they run and their minutes.
+        // Start time to the trips that leave then: the days they run, their minutes, and
+        // a 1 when they leave after midnight, on the day after the one they count to.
         trips: {},
       })
     }
@@ -180,9 +181,12 @@ export async function buildRoutes(read) {
     const pad = (number) => String(number).padStart(2, '0')
     const start = `${pad(Math.floor(departures[0] / 60) % 24)}:${pad(departures[0] % 60)}`
     trips[start] ??= []
-    const same = trips[start].find(([, other]) => other === index)
+    const late = departures[0] >= 24 * 60 ? [1] : []
+    const same = trips[start].find(
+      ([, other, ...otherLate]) => other === index && otherLate.length === late.length,
+    )
     if (same) same[0] |= trip.days
-    else trips[start].push([trip.days, index])
+    else trips[start].push([trip.days, index, ...late])
   }
 
   await read(
@@ -198,10 +202,15 @@ export async function buildRoutes(read) {
   )
   for (const trip of trips.values()) addTrip(trip)
 
-  // Stops without a type have no departures in the coming days.
-  await read('routes', ['route_id', 'route_type'], (id, type) => {
-    for (const { stops } of routes.get(id)?.values() ?? []) {
-      for (const stop of stops) allStops.get(stop)[3] ??= MODES[type] ?? 'bus'
+  // Adds a type and routes to each stop. Stops without them are not in use in the coming days.
+  const lines = new Map()
+  await read('routes', ['route_id', 'route_short_name', 'route_type'], (id, line, type) => {
+    lines.set(id, line)
+    for (const stop of new Set([...(routes.get(id)?.values() ?? [])].flatMap(({ stops }) => stops))) {
+      const fields = allStops.get(stop)
+      fields[3] ??= MODES[type] ?? 'bus'
+      fields[4] ??= []
+      fields[4].push(id)
     }
   })
 
@@ -229,7 +238,7 @@ export async function buildRoutes(read) {
     const used = new Set(sorted.flatMap(({ stops }) => stops))
     const stops = Object.fromEntries([...used].map((id) => [id, allStops.get(id).slice(0, 3)]))
     const paths = Object.fromEntries(sorted.map(({ shape }) => [shape, shapes.get(shape)]))
-    return [route, { stops, dates, paths, patterns: sorted }]
+    return [route, { line: lines.get(route), stops, dates, paths, patterns: sorted }]
   })
   return { files, allStops }
 }

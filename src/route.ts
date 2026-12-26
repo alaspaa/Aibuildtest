@@ -5,6 +5,8 @@ type PathPoint = [lat: number, lng: number, km: number]
 
 /** One file per route, made by scripts/build-routes.mjs from HSL's timetable. */
 export type RouteData = {
+  /** The number or letters on the vehicles. Missing for routes outside the timetable. */
+  line?: string
   stops: Record<string, [name: string, lat: number, lng: number]>
   dates: string[]
   paths: Record<string, PathPoint[]>
@@ -18,9 +20,10 @@ export type RouteData = {
     minutes: number[][]
     /**
      * Start time to the trips that leave then: the days they run, as one bit for each of
-     * the dates, and which list of minutes they keep to.
+     * the dates, which list of minutes they keep to, and a 1 when they leave after midnight,
+     * on the day after the one they count to.
      */
-    trips: Record<string, [days: number, minutes: number][]>
+    trips: Record<string, [days: number, minutes: number, pastMidnight?: 1][]>
   }[]
 }
 
@@ -56,12 +59,17 @@ async function fetchRoute(id: string): Promise<RouteData> {
   return { stops: (await fetchJson('_stops.json')) ?? {}, dates: [], paths: {}, patterns: [] }
 }
 
+/** A stop on the map, with the ids of the routes that use it. */
+export type MapStop = Omit<Stop, 'time'> & { mode: Mode; routes: string[] }
+
 /** Every stop with departures in the coming days. */
-export async function loadStops(): Promise<(Omit<Stop, 'time'> & { mode: Mode })[]> {
-  const stops: Record<string, [name: string, lat: number, lng: number, mode?: Mode]> =
-    (await fetchJson('_stops.json')) ?? {}
-  return Object.entries(stops).flatMap(([id, [name, lat, lng, mode]]) =>
-    mode ? [{ id, name, lat, lng, mode }] : [],
+export async function loadStops(): Promise<MapStop[]> {
+  const stops: Record<
+    string,
+    [name: string, lat: number, lng: number, mode?: Mode, routes?: string[]]
+  > = (await fetchJson('_stops.json')) ?? {}
+  return Object.entries(stops).flatMap(([id, [name, lat, lng, mode, routes = []]]) =>
+    mode ? [{ id, name, lat, lng, mode, routes }] : [],
   )
 }
 

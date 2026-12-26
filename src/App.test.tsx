@@ -261,6 +261,42 @@ test('lists the stops ahead and drops them as they are passed', async () => {
   expect(mapProps().trip).toBeNull()
 })
 
+test('lists the lines of a tapped stop, and a tap filters by them', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ ...route, line: '9' }))
+  render(<App />)
+  act(() =>
+    mapProps().onSelectStop({
+      id: 'b',
+      name: 'Simonkatu',
+      lat: 60.17,
+      lng: 24.94,
+      mode: 'tram',
+      routes: ['1019'],
+    }),
+  )
+  expect(mapProps().selectedStopId).toBe('b')
+  const card = screen.getByRole('region', { name: 'Selected stop' })
+  expect(card).toHaveTextContent('Simonkatu')
+
+  const line = await within(card).findByRole('button', { name: /^9 ?Ilmala/ })
+  await userEvent.click(line)
+  expect(mapProps().lines).toEqual(['9'])
+  expect(line).toHaveAttribute('aria-pressed', 'true')
+  await userEvent.click(line)
+  expect(mapProps().lines).toEqual([])
+
+  await userEvent.click(within(card).getByRole('button', { name: 'Close' }))
+  expect(mapProps().selectedStopId).toBeNull()
+})
+
+test('says so when the lines of a stop could not be loaded', async () => {
+  vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))
+  render(<App />)
+  const stop = { id: 'b', name: 'Simonkatu', lat: 60.17, lng: 24.94, mode: 'tram' as const }
+  act(() => mapProps().onSelectStop({ ...stop, routes: ['1010'] }))
+  expect(await screen.findByText('Lines could not be loaded')).toBeInTheDocument()
+})
+
 test('gives the walking time to a picked stop', async () => {
   vi.stubGlobal('fetch', async () => Response.json(route))
   render(<App />)

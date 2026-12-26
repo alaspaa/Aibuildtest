@@ -7,7 +7,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { openFeed } from './feed.ts'
 import type { Feed } from './feed.ts'
 import { loadStops } from './route.ts'
-import type { TripAhead } from './route.ts'
+import type { MapStop, TripAhead } from './route.ts'
 import { trackUser } from './userLocation.ts'
 import type { UserLocation } from './userLocation.ts'
 import { isInside, isShown, MODES, parseVehicle, topicsFor, vehicleTopic } from './vehicles.ts'
@@ -27,6 +27,16 @@ const REDRAW_MS = 1000
 const TURN_REDRAW_MS = 100
 /** How far from a marker's centre a tap still counts, in pixels. */
 const TAP_PX = 24
+/** How much of the map a card can cover, as in index.css. */
+const CARD_SHARE = 0.65
+/** A tap this close is on the vehicle itself, even when a stop is closer. */
+const ON_VEHICLE_PX = 16
+const STOP_COLOR = [
+  'match',
+  ['get', 'mode'],
+  ...MODES.flatMap(({ id, color }) => [id, color]),
+  '#000000',
+] as unknown as ExpressionSpecification
 const STALE_MS = 2 * 60 * 1000
 const MARKER_PX = 44
 const IMAGE_SCALE = 2
@@ -54,7 +64,9 @@ type Props = {
   /** The rest of the selected vehicle's trip, drawn on the map. */
   trip: TripAhead | null
   pickedStopId: string | null
+  selectedStopId: string | null
   onSelect: (id: string | null) => void
+  onSelectStop: (stop: MapStop | null) => void
   onStatus: (status: MapStatus) => void
   onLocation: (location: UserLocation) => void
   onProblem: (problem: string) => void
@@ -128,13 +140,15 @@ export default function LiveMap({
   selectedId,
   trip,
   pickedStopId,
+  selectedStopId,
   onSelect,
+  onSelectStop,
   onStatus,
   onLocation,
   onProblem,
 }: Props) {
   const container = useRef<HTMLDivElement>(null)
-  const view = useRef({ modes, lines, selectedId })
+  const view = useRef({ modes, lines, selectedId, selectedStopId })
   const refresh = useRef(() => {})
   const tripRef = useRef({ trip, pickedStopId })
   const refreshTrip = useRef(() => {})
@@ -192,6 +206,7 @@ export default function LiveMap({
     let feed: Feed | null = null
     let connected = false
     let stopsLoaded = false
+    const mapStops = new globalThis.Map<string, MapStop>()
 
     function draw() {
       const source = map.getSource<GeoJSONSource>('vehicles')
@@ -251,8 +266,9 @@ export default function LiveMap({
     refreshTrip.current = drawTrip
 
     function showStops() {
-      const { modes, selectedId } = view.current
+      const { modes, selectedId, selectedStopId } = view.current
       if (!map.getLayer('all-stops')) return
+      map.setFilter('selected-stop', ['==', ['get', 'id'], selectedStopId ?? ''])
       // A selected vehicle's own stops stand out better without the others.
       const shown = selectedId ? [] : [...modes]
       for (const layer of ['all-stops', 'stop-names']) {
@@ -263,6 +279,7 @@ export default function LiveMap({
       loadStops()
         .then((stops) => {
           if (removed) return
+          for (const stop of stops) mapStops.set(stop.id, stop)
           map.getSource<GeoJSONSource>('all-stops')?.setData({
             type: 'FeatureCollection',
             features: stops.map(({ id, name, lat, lng, mode }) => ({
@@ -340,14 +357,21 @@ export default function LiveMap({
           'circle-color': '#ffffff',
           'circle-radius': ['interpolate', ['linear'], ['zoom'], STOPS_ZOOM, 2.5, 16, 6],
           'circle-opacity': 0.7,
-          'circle-stroke-color': [
-            'match',
-            ['get', 'mode'],
-            ...MODES.flatMap(({ id, color }) => [id, color]),
-            '#000000',
-          ] as unknown as ExpressionSpecification,
+          'circle-stroke-color': STOP_COLOR,
           'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], STOPS_ZOOM, 1.25, 16, 2.5],
           'circle-stroke-opacity': 0.6,
+        },
+      })
+      map.addLayer({
+        id: 'selected-stop',
+        type: 'circle',
+        source: 'all-stops',
+        filter: ['==', ['get', 'id'], ''],
+        paint: {
+          'circle-color': STOP_COLOR,
+          'circle-radius': 8,
+          'circle-stroke-color': '#ffffff',
+          'circle-stroke-width': 3,
         },
       })
       // The plain background comes without letters.
@@ -430,25 +454,38 @@ export default function LiveMap({
     })
     map.on('click', ({ point }) => {
       if (!map.getLayer('vehicles')) return
-      const near = map.queryRenderedFeatures(
-        [
+      /** The closest drawn vehicle or stop to the tap. */
+      function nearest<Item extends { lat: number; lng: number }>(
+        layer: string,
+        items: globalThis.Map<string, Item>,
+      ) {
+        let found: { item: Item; distance: number } | null = null
+        const area: [[number, number], [number, number]] = [
           [point.x - TAP_PX, point.y - TAP_PX],
           [point.x + TAP_PX, point.y + TAP_PX],
-        ],
-        { layers: ['vehicles'] },
-      )
-      let nearest: string | null = null
-      let nearestDistance = TAP_PX
-      for (const { properties } of near) {
-        const vehicle = vehicles.get(properties.id)
-        if (!vehicle) continue
-        const distance = map.project([vehicle.lng, vehicle.lat]).dist(point)
-        if (distance <= nearestDistance) {
-          nearest = vehicle.id
-          nearestDistance = distance
+        ]
+        for (const { properties } of map.queryRenderedFeatures(area, { layers: [layer] })) {
+          const item = items.get(properties.id)
+          if (!item) continue
+          const distance = map.project([item.lng, item.lat]).dist(point)
+          if (distance <= (found?.distance ?? TAP_PX)) found = { item, distance }
         }
+        return found
       }
-      onSelect(nearest)
+      const vehicle = nearest('vehicles', vehicles)
+      const stop = nearest('all-stops', mapStops)
+      const onVehicle =
+        vehicle && (!stop || vehicle.distance <= Math.max(ON_VEHICLE_PX, stop.distance))
+      onSelect(onVehicle ? vehicle.item.id : null)
+      onSelectStop(!onVehicle && stop ? stop.item : null)
+      // The stop's card covers the upper part of the map.
+      const { clientHeight } = map.getContainer()
+      if (!onVehicle && stop && point.y < clientHeight * CARD_SHARE) {
+        map.easeTo({
+          center: [stop.item.lng, stop.item.lat],
+          offset: [0, clientHeight * (CARD_SHARE + 0.1 - 0.5)],
+        })
+      }
     })
     map.on('moveend', follow)
     // The vehicles' tips are part of their images, so they are redrawn as the map turns.
@@ -482,12 +519,12 @@ export default function LiveMap({
       feed?.close()
       map.remove()
     }
-  }, [onSelect, onStatus, onLocation, onProblem])
+  }, [onSelect, onSelectStop, onStatus, onLocation, onProblem])
 
   useEffect(() => {
-    view.current = { modes, lines, selectedId }
+    view.current = { modes, lines, selectedId, selectedStopId }
     refresh.current()
-  }, [modes, lines, selectedId])
+  }, [modes, lines, selectedId, selectedStopId])
 
   useEffect(() => {
     tripRef.current = { trip, pickedStopId }
