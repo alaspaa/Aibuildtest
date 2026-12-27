@@ -50,6 +50,8 @@ export default function StopCard(props: Props) {
     () => (Array.isArray(routes) ? waysFrom(stop, routes, now) : []),
     [stop, routes, now],
   )
+  // Kept from the start, so that the card stays on it if the order changes with the timetable.
+  if (wayId === null && ways?.length) setWayId(ways[0].id)
   const way = ways?.find(({ id }) => id === wayId) ?? ways?.[0]
   const lines = way?.lines ?? []
   // On a street, the direction decides which side to wait on.
@@ -99,14 +101,17 @@ export default function StopCard(props: Props) {
       )}
       {ways && ways.length > 1 && (
         <div className="ways" role="group" aria-label="Direction">
-          {ways.map(({ id, label: towards }) => (
+          {ways.map(({ id, label: towards }, index) => (
             <button
               key={id}
               type="button"
               aria-pressed={id === way?.id}
               onClick={() => setWayId(id)}
             >
-              {towards}
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d={index === 0 ? 'M20 12H4M10 6l-6 6 6 6' : 'M4 12h16M14 6l6 6-6 6'} />
+              </svg>
+              <span>{towards}</span>
             </button>
           ))}
         </div>

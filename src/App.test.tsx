@@ -309,12 +309,13 @@ test('switches the direction at a combined stop, and marks that side of the stre
   act(() => mapProps().onSelectStop({ ...stop, routes: ['1020'], parts }))
 
   const switcher = await screen.findByRole('group', { name: 'Direction' })
-  expect(screen.getByRole('list', { name: 'Lines from this stop' })).toHaveTextContent('Ilmala')
-  expect(mapProps().selectedStop?.lat).toBe(60.17)
-
-  await userEvent.click(within(switcher).getByRole('button', { name: 'Kamppi' }))
-  expect(screen.getByRole('list', { name: 'Lines from this stop' })).toHaveTextContent('Kamppi')
+  const list = screen.getByRole('list', { name: 'Lines from this stop' })
+  expect(list).toHaveTextContent('Kamppi')
   expect(mapProps().selectedStop?.lat).toBe(60.1702)
+
+  await userEvent.click(within(switcher).getByRole('button', { name: 'Ilmala' }))
+  expect(list).toHaveTextContent('Ilmala')
+  expect(mapProps().selectedStop?.lat).toBe(60.17)
 })
 
 test('says so when the lines of a stop could not be loaded', async () => {

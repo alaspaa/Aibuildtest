@@ -554,31 +554,48 @@ dialog[open]::backdrop {
   grid-auto-columns: 1fr;
   grid-auto-flow: column;
   flex-shrink: 0;
-  gap: 0.375rem;
-  padding: 0.5rem;
+  gap: 0.25rem;
+  padding: 0.25rem;
   border-top: 1px solid var(--line);
 }
 
 .ways button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
   min-width: 0;
-  min-height: 3rem;
-  padding: 0.25rem 0.375rem;
-  border: 1px solid var(--line);
+  min-height: 2.25rem;
+  padding: 0.125rem 0.25rem;
+  border: 2px solid transparent;
   border-radius: 0.625rem;
   background: none;
-  color: inherit;
+  color: var(--muted);
   font: inherit;
-  font-size: 0.8125rem;
-  line-height: 1.25;
-  overflow-wrap: anywhere;
+  font-size: 0.75rem;
+  line-height: 1.2;
   touch-action: manipulation;
 }
 
+/* The arrows are on the outside, each pointing its own way. */
+.ways button:last-child {
+  flex-direction: row-reverse;
+}
+
+.ways span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ways svg {
+  width: 0.875rem;
+  margin: 0;
+}
+
+/* An outline, because a filled button would look like a line's number. */
 .ways [aria-pressed='true'] {
-  border-color: var(--mode);
-  background: var(--mode);
-  color: #ffffff;
-  font-weight: 600;
+  border-color: var(--chosen);
+  color: inherit;
 }
 
 /* Narrow and low on the right, within reach of the thumb. LiveMap.tsx knows its width too. */

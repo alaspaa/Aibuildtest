@@ -10,13 +10,15 @@ export type StopLine = {
   times: string[]
   /** How many times it leaves in the coming hours. */
   departures: number
+  /** The destination's longitude. */
+  lng: number
 }
 
 /** One of the directions to leave a stop in. */
 export type Way = {
   /** The direction's number at stations, or the id of the stop on that side of the street. */
   id: string
-  /** Its main destinations. */
+  /** Its main destinations, or east and west for the metro. */
   label: string
   lines: StopLine[]
 }
@@ -52,7 +54,10 @@ export function linesAt(
 ): StopLine[] | null {
   const [today, time] = helsinkiTime.format(now).split(' ')
   if (!routes.some(({ dates }) => dates.includes(today))) return null
-  const found = new Map<string, { line: string; destination: string; departures: Set<number> }>()
+  const found = new Map<
+    string,
+    { line: string; destination: string; lng: number; departures: Set<number> }
+  >()
 
   for (const { line, stops, dates, patterns } of routes) {
     if (!line || !dates.includes(today)) continue
@@ -61,12 +66,12 @@ export function linesAt(
     const until = from + HOURS_AHEAD * 60
     for (const pattern of patterns) {
       if (direction !== undefined && pattern.direction !== direction) continue
-      const destination = stops[pattern.stops[pattern.stops.length - 1]][0]
+      const [destination, , lng] = stops[pattern.stops[pattern.stops.length - 1]]
       pattern.stops.forEach((id, index) => {
         // Nothing leaves from the last stop.
         if (!stopIds.includes(id) || index === pattern.stops.length - 1) return
         const key = `${line}|${destination}`
-        if (!found.has(key)) found.set(key, { line, destination, departures: new Set() })
+        if (!found.has(key)) found.set(key, { line, destination, lng, departures: new Set() })
         const { departures } = found.get(key)!
         for (const [start, trips] of Object.entries(pattern.trips)) {
           for (const [days, minutes, pastMidnight = 0] of trips) {
@@ -85,17 +90,19 @@ export function linesAt(
   }
 
   return [...found.values()]
-    .map(({ line, destination, departures }) => ({
+    .map(({ line, destination, lng, departures }) => ({
       line,
       destination,
+      lng,
       count: departures.size,
       next: [...departures].sort((a, b) => a - b).slice(0, MAX_TIMES),
     }))
     .filter(({ next }) => next.length > 0)
     .sort((a, b) => a.next[0] - b.next[0] || a.line.localeCompare(b.line, 'fi', { numeric: true }))
-    .map(({ line, destination, next, count }) => ({
+    .map(({ line, destination, lng, next, count }) => ({
       line,
       destination,
+      lng,
       times: next.map(toTime),
       departures: count,
     }))
@@ -103,15 +110,10 @@ export function linesAt(
 
 const MAX_LABELS = 2
 
-/**
- * The two destinations with the most departures, without those that other directions reach
- * too, such as Helsinki for ring trains. Sorted by name, so that they stay in place.
- */
-function labelFor(lines: StopLine[], others: StopLine[]): string {
-  const shared = new Set(others.map(({ destination }) => destination))
-  const own = lines.filter(({ destination }) => !shared.has(destination))
+/** The two destinations with the most departures. Sorted by name, so that they stay in place. */
+function labelFor(lines: StopLine[]): string {
   const departures = new Map<string, number>()
-  for (const line of own.length > 0 ? own : lines) {
+  for (const line of lines) {
     departures.set(line.destination, (departures.get(line.destination) ?? 0) + line.departures)
   }
   return [...departures]
@@ -122,9 +124,16 @@ function labelFor(lines: StopLine[], others: StopLine[]): string {
     .join(', ')
 }
 
+const METRO_LABELS: Record<string, string> = { 1: 'East', 2: 'West' }
+
+const averageLng = (lines: StopLine[]) =>
+  lines.reduce((sum, { lng, departures }) => sum + lng * departures, 0) /
+  lines.reduce((sum, { departures }) => sum + departures, 0)
+
 /**
  * The directions in which something leaves from a stop soon. Trains can use any platform,
  * so stations go by the trip's direction, and streets by the side that the stop is on.
+ * The way that leads further west comes first, as on a map.
  */
 export function waysFrom(stop: MapStop, routes: RouteData[], now: number): Way[] | null {
   const ids = stop.parts.map(({ id }) => id)
@@ -134,9 +143,19 @@ export function waysFrom(stop: MapStop, routes: RouteData[], now: number): Way[]
         lines: linesAt(ids, routes, now, direction),
       }))
     : ids.map((id) => ({ id, lines: linesAt([id], routes, now) }))
-  return ways.reduce<Way[] | null>((all, { id, lines }) => {
-    if (!all || !lines) return null
-    const others = ways.flatMap((way) => (way.id === id ? [] : (way.lines ?? [])))
-    return lines.length > 0 ? [...all, { id, label: labelFor(lines, others), lines }] : all
-  }, [])
+  if (ways.some(({ lines }) => lines === null)) return null
+  return ways
+    .flatMap(({ id, lines }) => {
+      if (!lines?.length) return []
+      // Ring trains go to Helsinki in both directions, so that does not tell them apart.
+      const elsewhere = new Set(
+        ways.flatMap((way) => (way.id === id ? [] : way.lines!.map((line) => line.destination))),
+      )
+      const own = lines.filter(({ destination }) => !elsewhere.has(destination))
+      const telling = own.length > 0 ? own : lines
+      const label = stop.mode === 'metro' ? METRO_LABELS[id] : labelFor(telling)
+      return [{ id, label, lines, lng: averageLng(telling) }]
+    })
+    .sort((a, b) => a.lng - b.lng)
+    .map(({ id, label, lines }) => ({ id, label, lines }))
 }

@@ -27,7 +27,7 @@ test('lists the next departures, the soonest line first', () => {
     route('9', { '09:30': [[TODAY, 0]], '09:00': [[TODAY, 0]], '10:00': [[TODAY, 0]] }),
     route('7', { '09:20': [[TODAY, 0]], '09:25': [[TOMORROW, 0]] }),
   ]
-  expect(linesAt(['b'], routes, at('09:22'))).toEqual([
+  expect(linesAt(['b'], routes, at('09:22'))).toMatchObject([
     { line: '7', destination: 'Ilmala', times: ['09:22'], departures: 1 },
     { line: '9', destination: 'Ilmala', times: ['09:32', '10:02'], departures: 2 },
   ])
@@ -81,14 +81,18 @@ describe('waysFrom', () => {
   const summary = (mode: MapStop['mode'], routes: RouteData[]) =>
     waysFrom(stop(mode), routes, at('09:22'))?.map(({ id, label }) => [id, label])
 
-  test('goes by direction at stations and by side on streets', () => {
+  test('goes by direction at stations and by side on streets, the western way first', () => {
     expect(summary('metro', [there, back])).toEqual([
-      ['1', 'Ilmala'],
+      ['2', 'West'],
+      ['1', 'East'],
+    ])
+    expect(summary('train', [there, back])).toEqual([
       ['2', 'Kamppi'],
+      ['1', 'Ilmala'],
     ])
     expect(summary('bus', [there, back])).toEqual([
-      ['b', 'Ilmala'],
       ['x', 'Kamppi'],
+      ['b', 'Ilmala'],
     ])
   })
 
@@ -96,12 +100,12 @@ describe('waysFrom', () => {
     const ring = { ...route('I', { '09:30': [[TODAY, 0]] }) }
     ring.stops = { ...ring.stops, c: ['Kamppi', 60, 24.02] }
     expect(summary('train', [there, ring, back])).toEqual([
-      ['1', 'Ilmala'],
       ['2', 'Kamppi'],
+      ['1', 'Ilmala'],
     ])
   })
 
   test('leaves out a direction in which nothing leaves', () => {
-    expect(summary('metro', [there])).toEqual([['1', 'Ilmala']])
+    expect(summary('metro', [there])).toEqual([['1', 'East']])
   })
 })
