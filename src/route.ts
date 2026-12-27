@@ -1,3 +1,5 @@
+import { groupStops } from './stops.ts'
+import type { MapStop } from './stops.ts'
 import type { Mode, Vehicle } from './vehicles.ts'
 
 /** Latitude, longitude and kilometres from the start of the path. */
@@ -59,17 +61,16 @@ async function fetchRoute(id: string): Promise<RouteData> {
   return { stops: (await fetchJson('_stops.json')) ?? {}, dates: [], paths: {}, patterns: [] }
 }
 
-/** A stop on the map, with the ids of the routes that use it. */
-export type MapStop = Omit<Stop, 'time'> & { mode: Mode; routes: string[] }
-
-/** Every stop with departures in the coming days. */
+/** The stops with departures in the coming days, as the map shows them. */
 export async function loadStops(): Promise<MapStop[]> {
   const stops: Record<
     string,
     [name: string, lat: number, lng: number, mode?: Mode, routes?: string[]]
   > = (await fetchJson('_stops.json')) ?? {}
-  return Object.entries(stops).flatMap(([id, [name, lat, lng, mode, routes = []]]) =>
-    mode ? [{ id, name, lat, lng, mode, routes }] : [],
+  return groupStops(
+    Object.entries(stops).flatMap(([id, [name, lat, lng, mode, routes = []]]) =>
+      mode ? [{ id, name, lat, lng, mode, routes }] : [],
+    ),
   )
 }
 

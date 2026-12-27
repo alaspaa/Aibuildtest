@@ -3,7 +3,7 @@ import FilterMenu from './FilterMenu.tsx'
 import LiveMap from './LiveMap.tsx'
 import type { MapHandle, MapStatus } from './LiveMap.tsx'
 import { loadLineText, loadModes, saveLineText, saveModes } from './preferences.ts'
-import type { MapStop } from './route.ts'
+import type { MapStop } from './stops.ts'
 import StopCard from './StopCard.tsx'
 import type { UserLocation } from './userLocation.ts'
 import { useTripAhead } from './useTripAhead.ts'
@@ -28,6 +28,7 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [pickedStopId, setPickedStopId] = useState<string | null>(null)
   const [selectedStop, setSelectedStop] = useState<MapStop | null>(null)
+  const [stopPlace, setStopPlace] = useState<{ lat: number; lng: number } | null>(null)
   const [problem, setProblem] = useState('')
   const trip = useTripAhead(status.selected)
   const lines = useMemo(() => parseLines(lineText), [lineText])
@@ -38,6 +39,15 @@ export default function App() {
     setSelectedId(id)
     setPickedStopId(null)
   }, [])
+
+  const selectStop = useCallback((stop: MapStop | null) => {
+    setSelectedStop(stop)
+    setStopPlace(null)
+  }, [])
+  const markedStop = useMemo(
+    () => selectedStop && { ...selectedStop, ...stopPlace },
+    [selectedStop, stopPlace],
+  )
 
   function changeLines(text: string) {
     setLineText(text)
@@ -66,9 +76,9 @@ export default function App() {
         selectedId={selectedId}
         trip={trip === 'failed' ? null : trip}
         pickedStopId={pickedStopId}
-        selectedStopId={selectedStop?.id ?? null}
+        selectedStop={markedStop}
         onSelect={select}
-        onSelectStop={setSelectedStop}
+        onSelectStop={selectStop}
         onStatus={setStatus}
         onLocation={setLocation}
         onProblem={setProblem}
@@ -99,7 +109,8 @@ export default function App() {
           location={location}
           chosenLines={lines}
           onToggleLine={toggleLine}
-          onClose={() => setSelectedStop(null)}
+          onPlace={setStopPlace}
+          onClose={() => selectStop(null)}
         />
       )}
       <div className="bottom">

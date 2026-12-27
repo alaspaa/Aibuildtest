@@ -274,9 +274,10 @@ test('lists the lines of a tapped stop, and a tap filters by them', async () => 
       lng: 24.94,
       mode: 'tram',
       routes: ['1019'],
+      parts: [{ id: 'b', lat: 60.17, lng: 24.94 }],
     }),
   )
-  expect(mapProps().selectedStopId).toBe('b')
+  expect(mapProps().selectedStop?.id).toBe('b')
   const card = screen.getByRole('region', { name: 'Selected stop' })
   expect(card).toHaveTextContent('Simonkatu')
 
@@ -288,14 +289,39 @@ test('lists the lines of a tapped stop, and a tap filters by them', async () => 
   expect(mapProps().lines).toEqual([])
 
   await userEvent.click(within(card).getByRole('button', { name: 'Close' }))
-  expect(mapProps().selectedStopId).toBeNull()
+  expect(mapProps().selectedStop).toBeNull()
+})
+
+test('switches the direction at a combined stop, and marks that side of the street', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-24T09:20:00+02:00'))
+  const [there] = route.patterns
+  const back = { ...there, direction: 2, stops: ['d', 'x', 'a'] }
+  const stops = { ...route.stops, x: ['Simonkatu', 60.1702, 24.94] }
+  vi.stubGlobal('fetch', async () =>
+    Response.json({ ...route, line: '9', stops, patterns: [there, back] }),
+  )
+  render(<App />)
+  const parts = [
+    { id: 'b', lat: 60.17, lng: 24.94 },
+    { id: 'x', lat: 60.1702, lng: 24.94 },
+  ]
+  const stop = { id: 'b', name: 'Simonkatu', lat: 60.1701, lng: 24.94, mode: 'tram' as const }
+  act(() => mapProps().onSelectStop({ ...stop, routes: ['1020'], parts }))
+
+  const switcher = await screen.findByRole('group', { name: 'Direction' })
+  expect(screen.getByRole('list', { name: 'Lines from this stop' })).toHaveTextContent('Ilmala')
+  expect(mapProps().selectedStop?.lat).toBe(60.17)
+
+  await userEvent.click(within(switcher).getByRole('button', { name: 'Kamppi' }))
+  expect(screen.getByRole('list', { name: 'Lines from this stop' })).toHaveTextContent('Kamppi')
+  expect(mapProps().selectedStop?.lat).toBe(60.1702)
 })
 
 test('says so when the lines of a stop could not be loaded', async () => {
   vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))
   render(<App />)
   const stop = { id: 'b', name: 'Simonkatu', lat: 60.17, lng: 24.94, mode: 'tram' as const }
-  act(() => mapProps().onSelectStop({ ...stop, routes: ['1010'] }))
+  act(() => mapProps().onSelectStop({ ...stop, routes: ['1010'], parts: [stop] }))
   expect(await screen.findByText('Lines could not be loaded')).toBeInTheDocument()
 })
 

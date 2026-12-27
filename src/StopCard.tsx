@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { HOURS_AHEAD, linesAt } from './departures.ts'
+import { HOURS_AHEAD, waysFrom } from './departures.ts'
 import { loadRoute } from './route.ts'
-import type { MapStop, RouteData } from './route.ts'
+import type { RouteData } from './route.ts'
+import { isRail } from './stops.ts'
+import type { MapStop } from './stops.ts'
 import type { UserLocation } from './userLocation.ts'
 import { MODES } from './vehicles.ts'
 import { describeWalk } from './walk.ts'
@@ -12,6 +14,8 @@ type Props = {
   /** The lines in the filter. */
   chosenLines: string[]
   onToggleLine: (line: string) => void
+  /** Where to wait for the chosen direction. */
+  onPlace: (place: { lat: number; lng: number }) => void
   onClose: () => void
 }
 
@@ -27,8 +31,10 @@ function useClock(): number {
 }
 
 /** Shows one stop. Give it the stop's id as its key, so that each stop starts afresh. */
-export default function StopCard({ stop, location, chosenLines, onToggleLine, onClose }: Props) {
+export default function StopCard(props: Props) {
+  const { stop, location, chosenLines, onToggleLine, onPlace, onClose } = props
   const [routes, setRoutes] = useState<RouteData[] | 'failed' | null>(null)
+  const [wayId, setWayId] = useState<string | null>(null)
   const now = useClock()
   useEffect(() => {
     let current = true
@@ -40,10 +46,15 @@ export default function StopCard({ stop, location, chosenLines, onToggleLine, on
       current = false
     }
   }, [stop])
-  const lines = useMemo(
-    () => (Array.isArray(routes) ? linesAt(stop.id, routes, now) : []),
+  const ways = useMemo(
+    () => (Array.isArray(routes) ? waysFrom(stop, routes, now) : []),
     [stop, routes, now],
   )
+  const way = ways?.find(({ id }) => id === wayId) ?? ways?.[0]
+  const lines = way?.lines ?? []
+  // On a street, the direction decides which side to wait on.
+  const { lat, lng } = stop.parts.find(({ id }) => id === way?.id) ?? stop
+  useEffect(() => onPlace({ lat, lng }), [onPlace, lat, lng])
   const { label, color } = MODES.find(({ id }) => id === stop.mode)!
 
   return (
@@ -51,8 +62,8 @@ export default function StopCard({ stop, location, chosenLines, onToggleLine, on
       <div className="card-head">
         <div>
           <p className="destination">{stop.name}</p>
-          <p className="details">{label} stop</p>
-          {location.place && <p className="details">{describeWalk(location.place, stop)}</p>}
+          <p className="details">{label} {isRail(stop.mode) ? 'station' : 'stop'}</p>
+          {location.place && <p className="details">{describeWalk(location.place, { lat, lng })}</p>}
         </div>
         <button type="button" aria-label="Close" onClick={onClose}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -62,11 +73,11 @@ export default function StopCard({ stop, location, chosenLines, onToggleLine, on
       </div>
       {routes === null && <p className="next">Loading lines…</p>}
       {routes === 'failed' && <p className="next">Lines could not be loaded</p>}
-      {lines === null && <p className="next">The timetable is out of date</p>}
-      {Array.isArray(routes) && lines?.length === 0 && (
+      {ways === null && <p className="next">The timetable is out of date</p>}
+      {Array.isArray(routes) && ways?.length === 0 && (
         <p className="next">Nothing leaves from this stop in the next {HOURS_AHEAD} hours</p>
       )}
-      {lines && lines.length > 0 && (
+      {lines.length > 0 && (
         <div className="lines">
           <ul aria-label="Lines from this stop">
             {lines.map(({ line, destination, times }) => {
@@ -84,6 +95,20 @@ export default function StopCard({ stop, location, chosenLines, onToggleLine, on
               )
             })}
           </ul>
+        </div>
+      )}
+      {ways && ways.length > 1 && (
+        <div className="ways" role="group" aria-label="Direction">
+          {ways.map(({ id, label: towards }) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={id === way?.id}
+              onClick={() => setWayId(id)}
+            >
+              {towards}
+            </button>
+          ))}
         </div>
       )}
     </section>

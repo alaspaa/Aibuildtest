@@ -7,7 +7,8 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { openFeed } from './feed.ts'
 import type { Feed } from './feed.ts'
 import { loadStops } from './route.ts'
-import type { MapStop, TripAhead } from './route.ts'
+import type { TripAhead } from './route.ts'
+import type { MapStop } from './stops.ts'
 import { trackUser } from './userLocation.ts'
 import type { UserLocation } from './userLocation.ts'
 import { isInside, isShown, MODES, parseVehicle, topicsFor, vehicleTopic } from './vehicles.ts'
@@ -29,8 +30,11 @@ const TURN_REDRAW_MS = 100
 const TAP_PX = 24
 /** What a stop's card takes of the map's right side, in pixels. index.css has its size. */
 const STOP_CARD_PX = 236
-/** A tap this close is on the vehicle itself, even when a stop is closer. */
-const ON_VEHICLE_PX = 16
+/**
+ * A tap this close is on the vehicle itself, even when a stop is closer. Small, because
+ * vehicles often stand at stops, and a tap beside their middle should still reach the stop.
+ */
+const ON_VEHICLE_PX = 8
 const STOP_COLOR = [
   'match',
   ['get', 'mode'],
@@ -64,7 +68,8 @@ type Props = {
   /** The rest of the selected vehicle's trip, drawn on the map. */
   trip: TripAhead | null
   pickedStopId: string | null
-  selectedStopId: string | null
+  /** The dot that is selected, and where exactly: one side of the street or the whole station. */
+  selectedStop: { id: string; mode: Mode; lat: number; lng: number } | null
   onSelect: (id: string | null) => void
   onSelectStop: (stop: MapStop | null) => void
   onStatus: (status: MapStatus) => void
@@ -140,7 +145,7 @@ export default function LiveMap({
   selectedId,
   trip,
   pickedStopId,
-  selectedStopId,
+  selectedStop,
   onSelect,
   onSelectStop,
   onStatus,
@@ -148,7 +153,7 @@ export default function LiveMap({
   onProblem,
 }: Props) {
   const container = useRef<HTMLDivElement>(null)
-  const view = useRef({ modes, lines, selectedId, selectedStopId })
+  const view = useRef({ modes, lines, selectedId, selectedStop })
   const refresh = useRef(() => {})
   const tripRef = useRef({ trip, pickedStopId })
   const refreshTrip = useRef(() => {})
@@ -266,13 +271,31 @@ export default function LiveMap({
     refreshTrip.current = drawTrip
 
     function showStops() {
-      const { modes, selectedId, selectedStopId } = view.current
+      const { modes, selectedId, selectedStop } = view.current
       if (!map.getLayer('all-stops')) return
-      map.setFilter('selected-stop', ['==', ['get', 'id'], selectedStopId ?? ''])
+      map.getSource<GeoJSONSource>('selected-stop')?.setData({
+        type: 'FeatureCollection',
+        features: selectedStop
+          ? [
+              {
+                type: 'Feature',
+                geometry: { type: 'Point', coordinates: [selectedStop.lng, selectedStop.lat] },
+                properties: { mode: selectedStop.mode },
+              },
+            ]
+          : [],
+      })
       // A selected vehicle's own stops stand out better without the others.
       const shown = selectedId ? [] : [...modes]
       for (const layer of ['all-stops', 'stop-names']) {
-        if (map.getLayer(layer)) map.setFilter(layer, ['in', ['get', 'mode'], ['literal', shown]])
+        if (!map.getLayer(layer)) continue
+        const isShownType: ExpressionSpecification = ['in', ['get', 'mode'], ['literal', shown]]
+        const isSelected: ExpressionSpecification = ['==', ['get', 'id'], selectedStop?.id ?? '']
+        // The selected dot is drawn by itself, but keeps its name.
+        map.setFilter(
+          layer,
+          layer === 'all-stops' ? ['all', isShownType, ['!', isSelected]] : isShownType,
+        )
       }
       if (stopsLoaded || modes.length === 0 || map.getZoom() < STOPS_ZOOM) return
       stopsLoaded = true
@@ -342,7 +365,7 @@ export default function LiveMap({
     let hasStyle = false
     map.on('style.load', () => {
       hasStyle = true
-      for (const source of ['all-stops', 'path', 'stops', 'vehicles']) {
+      for (const source of ['all-stops', 'selected-stop', 'path', 'stops', 'vehicles']) {
         map.addSource(source, {
           type: 'geojson',
           data: { type: 'FeatureCollection', features: [] },
@@ -365,8 +388,7 @@ export default function LiveMap({
       map.addLayer({
         id: 'selected-stop',
         type: 'circle',
-        source: 'all-stops',
-        filter: ['==', ['get', 'id'], ''],
+        source: 'selected-stop',
         paint: {
           'circle-color': STOP_COLOR,
           'circle-radius': 8,
@@ -523,9 +545,9 @@ export default function LiveMap({
   }, [onSelect, onSelectStop, onStatus, onLocation, onProblem])
 
   useEffect(() => {
-    view.current = { modes, lines, selectedId, selectedStopId }
+    view.current = { modes, lines, selectedId, selectedStop }
     refresh.current()
-  }, [modes, lines, selectedId, selectedStopId])
+  }, [modes, lines, selectedId, selectedStop])
 
   useEffect(() => {
     tripRef.current = { trip, pickedStopId }

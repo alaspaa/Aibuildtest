@@ -6,7 +6,8 @@ const DETOUR = 1.3
 const METRES_PER_MINUTE = 80
 const MAX_MINUTES = 120
 
-function straightDistance(a: Place, b: Place): number {
+/** In a straight line. */
+export function metresBetween(a: Place, b: Place): number {
   const metresPerDegree = 111_320
   const narrowing = Math.cos((((a.lat + b.lat) / 2) * Math.PI) / 180)
   return metresPerDegree * Math.hypot(a.lat - b.lat, (a.lng - b.lng) * narrowing)
@@ -14,7 +15,7 @@ function straightDistance(a: Place, b: Place): number {
 
 /** An estimate from the distance alone, as the app does not know the streets. */
 export function describeWalk(from: Place, to: Place): string {
-  const metres = straightDistance(from, to) * DETOUR
+  const metres = metresBetween(from, to) * DETOUR
   const minutes = Math.max(1, Math.ceil(metres / METRES_PER_MINUTE))
   const distance =
     metres < 950
