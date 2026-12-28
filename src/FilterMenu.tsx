@@ -1,5 +1,4 @@
 import { useRef } from 'react'
-import { METRO_LABELS } from './departures.ts'
 import { MODES, separateLines } from './vehicles.ts'
 import type { LinePick, Mode } from './vehicles.ts'
 
@@ -12,22 +11,34 @@ type Props = {
   count: number
   onToggle: (mode: Mode) => void
   onLineText: (text: string) => void
-  onTogglePick: (pick: LinePick) => void
+  onRemovePicks: (line: string) => void
 }
 
-type PillProps = { label: string; color?: string; onRemove: () => void }
+type PillProps = {
+  label: string
+  color?: string
+  /** Where a line leads when only one direction shows. The pill then gets a sign for that. */
+  towards?: string
+  onRemove: () => void
+}
 
 /** The whole pill removes the choice, because the cross alone is too small for a finger. */
-function Pill({ label, color, onRemove }: PillProps) {
+function Pill({ label, color, towards, onRemove }: PillProps) {
   return (
     <button
       type="button"
       className="pill"
-      aria-label={`Remove ${label}`}
+      aria-label={`Remove ${label}${towards ? ` towards ${towards}` : ''}`}
       style={color ? { '--mode': color, color: '#ffffff' } : undefined}
       onClick={onRemove}
     >
-      <span>{label}</span>
+      {label}
+      {towards && (
+        // A railway switch, like the sign on the Option key.
+        <svg viewBox="0 0 24 24" aria-hidden="true" className="one-way">
+          <path d="M2 6h6l8 12h6M14 6h8" />
+        </svg>
+      )}
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="m6 6 12 12M18 6 6 18" />
       </svg>
@@ -38,7 +49,11 @@ function Pill({ label, color, onRemove }: PillProps) {
 /** The menu button, pills for what is chosen, and the dialog in which to choose it. */
 export default function FilterMenu(props: Props) {
   const { modes, lines, picks, lineText, connected, count } = props
-  const { onToggle, onLineText, onTogglePick } = props
+  const { onToggle, onLineText, onRemovePicks } = props
+  // Typed lines show in both directions already, and have a pill.
+  const pickedLines = [...new Set(picks.map(({ line }) => line))].filter(
+    (line) => !lines.includes(line),
+  )
   const dialog = useRef<HTMLDialogElement>(null)
   const open = () => dialog.current?.showModal()
   const close = () => dialog.current?.close()
@@ -63,14 +78,18 @@ export default function FilterMenu(props: Props) {
             onRemove={() => onLineText(lines.filter((other) => other !== line).join(', '))}
           />
         ))}
-        {picks.map((pick) => (
-          <Pill
-            key={`${pick.line} ${pick.direction}`}
-            // West points left, as on the switch in the stop's card.
-            label={`${pick.line} ${pick.towards === METRO_LABELS[2] ? '←' : '→'} ${pick.towards}`}
-            onRemove={() => onTogglePick(pick)}
-          />
-        ))}
+        {pickedLines.map((line) => {
+          const ways = picks.filter((pick) => pick.line === line)
+          return (
+            <Pill
+              key={`picked ${line}`}
+              label={line}
+              // Both directions together are simply the line.
+              towards={ways.length === 1 ? ways[0].towards : undefined}
+              onRemove={() => onRemovePicks(line)}
+            />
+          )
+        })}
       </div>
 
       {/* A tap beside the content lands on the dialog element itself. */}

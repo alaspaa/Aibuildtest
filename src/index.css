@@ -195,12 +195,6 @@ main {
   touch-action: manipulation;
 }
 
-.pill span {
-  max-width: 11rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .pill svg {
   flex-shrink: 0;
   width: 1rem;
@@ -209,6 +203,10 @@ main {
   stroke: currentColor;
   stroke-width: 2.5;
   stroke-linecap: round;
+}
+
+.pill .one-way {
+  margin: 0 0 0 0.125rem;
 }
 
 .problem {

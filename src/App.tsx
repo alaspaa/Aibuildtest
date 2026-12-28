@@ -149,7 +149,7 @@ export default function App() {
             count={status.count}
             onToggle={toggle}
             onLineText={changeLines}
-            onTogglePick={togglePick}
+            onRemovePicks={(line) => changePicks(picks.filter((pick) => pick.line !== line))}
           />
           <button
             type="button"

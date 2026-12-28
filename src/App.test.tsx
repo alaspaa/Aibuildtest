@@ -195,7 +195,17 @@ test('remembers picked lines with their directions', () => {
   render(<App />)
   expect(mapProps().picks).toEqual(picks)
   expect(mapProps().modes).toEqual(ALL)
-  expect(screen.getByRole('button', { name: 'Remove M2 ← West' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Remove M2 towards West' })).toBeInTheDocument()
+})
+
+test('shows one pill for a line that was picked in both directions', async () => {
+  const west = { line: 'M2', direction: 2, towards: 'West' }
+  const east = { line: 'M2', direction: 1, towards: 'East' }
+  const other = { line: 'M1', direction: 1, towards: 'East' }
+  localStorage.setItem('picked-lines', JSON.stringify([west, other, east]))
+  render(<App />)
+  await userEvent.click(screen.getByRole('button', { name: 'Remove M2' }))
+  expect(mapProps().picks).toEqual([other])
 })
 
 test('shows the connection, the count and location problems', () => {
@@ -298,7 +308,7 @@ test('lists the lines of a tapped stop, and a tap filters by them', async () => 
   expect(mapProps().picks).toEqual([])
 
   await userEvent.click(line)
-  await userEvent.click(screen.getByRole('button', { name: 'Remove 9 → Ilmala' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Remove 9 towards Ilmala' }))
   expect(line).toHaveAttribute('aria-pressed', 'false')
 
   // A typed line is on in both directions, so a tap turns it off.
