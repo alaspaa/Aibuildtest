@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps, RefObject } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -341,11 +341,11 @@ test('switches the direction at a combined stop, and marks that side of the stre
   const switcher = await screen.findByRole('group', { name: 'Direction' })
   const list = screen.getByRole('list', { name: 'Lines from this stop' })
   expect(list).toHaveTextContent('Kamppi')
-  expect(mapProps().selectedStop?.lat).toBe(60.1702)
+  await waitFor(() => expect(mapProps().selectedStop?.lat).toBe(60.1702))
 
   await userEvent.click(within(switcher).getByRole('button', { name: 'Ilmala' }))
   expect(list).toHaveTextContent('Ilmala')
-  expect(mapProps().selectedStop?.lat).toBe(60.17)
+  await waitFor(() => expect(mapProps().selectedStop?.lat).toBe(60.17))
 })
 
 test('says so when the lines of a stop could not be loaded', async () => {
