@@ -2,14 +2,21 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import FilterMenu from './FilterMenu.tsx'
 import LiveMap from './LiveMap.tsx'
 import type { MapHandle, MapStatus } from './LiveMap.tsx'
-import { loadLineText, loadModes, saveLineText, saveModes } from './preferences.ts'
+import {
+  loadLineText,
+  loadModes,
+  loadPicks,
+  saveLineText,
+  saveModes,
+  savePicks,
+} from './preferences.ts'
 import type { MapStop } from './stops.ts'
 import StopCard from './StopCard.tsx'
 import type { UserLocation } from './userLocation.ts'
 import { useTripAhead } from './useTripAhead.ts'
 import VehicleCard from './VehicleCard.tsx'
 import { MODES, parseLines } from './vehicles.ts'
-import type { Mode } from './vehicles.ts'
+import type { LinePick, Mode } from './vehicles.ts'
 
 const ALL_MODES: Mode[] = MODES.map(({ id }) => id)
 const NO_MODES: Mode[] = []
@@ -20,6 +27,7 @@ export default function App() {
   const [location, setLocation] = useState<UserLocation>({ state: 'unknown', place: null })
   const map = useRef<MapHandle>(null)
   const [lineText, setLineText] = useState(loadLineText)
+  const [picks, setPicks] = useState(loadPicks)
   const [status, setStatus] = useState<MapStatus>({
     connected: false,
     count: 0,
@@ -33,7 +41,8 @@ export default function App() {
   const trip = useTripAhead(status.selected)
   const lines = useMemo(() => parseLines(lineText), [lineText])
   // Without a location or a choice, loading every vehicle would only waste data.
-  const modes = chosenModes ?? (location.state === 'here' || lines.length > 0 ? ALL_MODES : NO_MODES)
+  const hasChoice = location.state === 'here' || lines.length > 0 || picks.length > 0
+  const modes = chosenModes ?? (hasChoice ? ALL_MODES : NO_MODES)
 
   const select = useCallback((id: string | null) => {
     setSelectedId(id)
@@ -54,10 +63,19 @@ export default function App() {
     saveLineText(text)
   }
 
-  function toggleLine(line: string) {
-    const name = line.toUpperCase()
-    const next = lines.includes(name) ? lines.filter((id) => id !== name) : [...lines, name]
-    changeLines(next.join(', '))
+  function changePicks(next: LinePick[]) {
+    setPicks(next)
+    savePicks(next)
+  }
+
+  /** Adds a line in one direction, or takes it out again, also when it was typed. */
+  function togglePick(pick: LinePick) {
+    const others = picks.filter(
+      ({ line, direction }) => line !== pick.line || direction !== pick.direction,
+    )
+    const isTyped = lines.includes(pick.line)
+    if (isTyped) changeLines(lines.filter((line) => line !== pick.line).join(', '))
+    changePicks(isTyped || others.length < picks.length ? others : [...picks, pick])
   }
 
   function toggle(mode: Mode) {
@@ -73,6 +91,7 @@ export default function App() {
         ref={map}
         modes={modes}
         lines={lines}
+        picks={picks}
         selectedId={selectedId}
         trip={trip === 'failed' ? null : trip}
         pickedStopId={pickedStopId}
@@ -107,8 +126,9 @@ export default function App() {
           key={selectedStop.id}
           stop={selectedStop}
           location={location}
-          chosenLines={lines}
-          onToggleLine={toggleLine}
+          lines={lines}
+          picks={picks}
+          onTogglePick={togglePick}
           onPlace={setStopPlace}
           onClose={() => selectStop(null)}
         />
@@ -123,11 +143,13 @@ export default function App() {
           <FilterMenu
             modes={modes}
             lines={lines}
+            picks={picks}
             lineText={lineText}
             connected={status.connected}
             count={status.count}
             onToggle={toggle}
             onLineText={changeLines}
+            onTogglePick={togglePick}
           />
           <button
             type="button"

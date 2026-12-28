@@ -5,6 +5,8 @@ import type { MapStop } from './stops.ts'
 /** A line that leaves from a stop towards one destination. */
 export type StopLine = {
   line: string
+  /** 1 or 2. */
+  direction: number
   destination: string
   /** The next departures, such as "09:22". */
   times: string[]
@@ -56,7 +58,13 @@ export function linesAt(
   if (!routes.some(({ dates }) => dates.includes(today))) return null
   const found = new Map<
     string,
-    { line: string; destination: string; lng: number; departures: Set<number> }
+    {
+      line: string
+      direction: number
+      destination: string
+      lng: number
+      departures: Set<number>
+    }
   >()
 
   for (const { line, stops, dates, patterns } of routes) {
@@ -70,8 +78,11 @@ export function linesAt(
       pattern.stops.forEach((id, index) => {
         // Nothing leaves from the last stop.
         if (!stopIds.includes(id) || index === pattern.stops.length - 1) return
-        const key = `${line}|${destination}`
-        if (!found.has(key)) found.set(key, { line, destination, lng, departures: new Set() })
+        const key = `${line}|${pattern.direction}|${destination}`
+        if (!found.has(key)) {
+          const { direction } = pattern
+          found.set(key, { line, direction, destination, lng, departures: new Set() })
+        }
         const { departures } = found.get(key)!
         for (const [start, trips] of Object.entries(pattern.trips)) {
           for (const [days, minutes, pastMidnight = 0] of trips) {
@@ -90,8 +101,9 @@ export function linesAt(
   }
 
   return [...found.values()]
-    .map(({ line, destination, lng, departures }) => ({
+    .map(({ line, direction, destination, lng, departures }) => ({
       line,
+      direction,
       destination,
       lng,
       count: departures.size,
@@ -99,8 +111,9 @@ export function linesAt(
     }))
     .filter(({ next }) => next.length > 0)
     .sort((a, b) => a.next[0] - b.next[0] || a.line.localeCompare(b.line, 'fi', { numeric: true }))
-    .map(({ line, destination, lng, next, count }) => ({
+    .map(({ line, direction, destination, lng, next, count }) => ({
       line,
+      direction,
       destination,
       lng,
       times: next.map(toTime),
@@ -124,7 +137,7 @@ function labelFor(lines: StopLine[]): string {
     .join(', ')
 }
 
-const METRO_LABELS: Record<string, string> = { 1: 'East', 2: 'West' }
+export const METRO_LABELS: Record<string, string> = { 1: 'East', 2: 'West' }
 
 const averageLng = (lines: StopLine[]) =>
   lines.reduce((sum, { lng, departures }) => sum + lng * departures, 0) /

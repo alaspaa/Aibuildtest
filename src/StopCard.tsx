@@ -1,19 +1,21 @@
 import { useEffect, useMemo, useState } from 'react'
-import { HOURS_AHEAD, waysFrom } from './departures.ts'
+import { HOURS_AHEAD, METRO_LABELS, waysFrom } from './departures.ts'
 import { loadRoute } from './route.ts'
 import type { RouteData } from './route.ts'
 import { isRail } from './stops.ts'
 import type { MapStop } from './stops.ts'
 import type { UserLocation } from './userLocation.ts'
 import { MODES } from './vehicles.ts'
+import type { LinePick } from './vehicles.ts'
 import { describeWalk } from './walk.ts'
 
 type Props = {
   stop: MapStop
   location: UserLocation
-  /** The lines in the filter. */
-  chosenLines: string[]
-  onToggleLine: (line: string) => void
+  /** The lines in the filter, in both directions or in one. */
+  lines: string[]
+  picks: LinePick[]
+  onTogglePick: (pick: LinePick) => void
   /** Where to wait for the chosen direction. */
   onPlace: (place: { lat: number; lng: number }) => void
   onClose: () => void
@@ -32,7 +34,7 @@ function useClock(): number {
 
 /** Shows one stop. Give it the stop's id as its key, so that each stop starts afresh. */
 export default function StopCard(props: Props) {
-  const { stop, location, chosenLines, onToggleLine, onPlace, onClose } = props
+  const { stop, location, lines, picks, onTogglePick, onPlace, onClose } = props
   const [routes, setRoutes] = useState<RouteData[] | 'failed' | null>(null)
   const [wayId, setWayId] = useState<string | null>(null)
   const now = useClock()
@@ -53,7 +55,6 @@ export default function StopCard(props: Props) {
   // Kept from the start, so that the card stays on it if the order changes with the timetable.
   if (wayId === null && ways?.length) setWayId(ways[0].id)
   const way = ways?.find(({ id }) => id === wayId) ?? ways?.[0]
-  const lines = way?.lines ?? []
   // On a street, the direction decides which side to wait on.
   const { lat, lng } = stop.parts.find(({ id }) => id === way?.id) ?? stop
   useEffect(() => onPlace({ lat, lng }), [onPlace, lat, lng])
@@ -79,15 +80,23 @@ export default function StopCard(props: Props) {
       {Array.isArray(routes) && ways?.length === 0 && (
         <p className="next">Nothing leaves from this stop in the next {HOURS_AHEAD} hours</p>
       )}
-      {lines.length > 0 && (
+      {way && (
         <div className="lines">
           <ul aria-label="Lines from this stop">
-            {lines.map(({ line, destination, times }) => {
-              const chosen = chosenLines.includes(line.toUpperCase())
+            {way.lines.map(({ line: name, direction, destination, times }) => {
+              const line = name.toUpperCase()
+              const chosen =
+                lines.includes(line) ||
+                picks.some((pick) => pick.line === line && pick.direction === direction)
+              const towards = stop.mode === 'metro' ? METRO_LABELS[direction] : destination
               return (
-                <li key={`${line} ${destination}`}>
-                  <button type="button" aria-pressed={chosen} onClick={() => onToggleLine(line)}>
-                    <strong>{line}</strong>
+                <li key={`${line} ${direction} ${destination}`}>
+                  <button
+                    type="button"
+                    aria-pressed={chosen}
+                    onClick={() => onTogglePick({ line, direction, towards })}
+                  >
+                    <strong>{name}</strong>
                     <span>
                       {destination}
                       <small>{times.join('  ')}</small>

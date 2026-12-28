@@ -12,7 +12,7 @@ import type { MapStop } from './stops.ts'
 import { trackUser } from './userLocation.ts'
 import type { UserLocation } from './userLocation.ts'
 import { isInside, isShown, MODES, parseVehicle, topicsFor, vehicleTopic } from './vehicles.ts'
-import type { Bounds, Mode, Vehicle } from './vehicles.ts'
+import type { Bounds, LinePick, Mode, Vehicle } from './vehicles.ts'
 import { isInHslArea, loadView, placeIfAllowed, saveView } from './view.ts'
 
 setWorkerUrl(workerUrl)
@@ -64,6 +64,7 @@ type Props = {
   ref: Ref<MapHandle>
   modes: readonly Mode[]
   lines: readonly string[]
+  picks: readonly LinePick[]
   selectedId: string | null
   /** The rest of the selected vehicle's trip, drawn on the map. */
   trip: TripAhead | null
@@ -142,6 +143,7 @@ export default function LiveMap({
   ref,
   modes,
   lines,
+  picks,
   selectedId,
   trip,
   pickedStopId,
@@ -153,7 +155,7 @@ export default function LiveMap({
   onProblem,
 }: Props) {
   const container = useRef<HTMLDivElement>(null)
-  const view = useRef({ modes, lines, selectedId, selectedStop })
+  const view = useRef({ modes, lines, picks, selectedId, selectedStop })
   const refresh = useRef(() => {})
   const tripRef = useRef({ trip, pickedStopId })
   const refreshTrip = useRef(() => {})
@@ -223,7 +225,7 @@ export default function LiveMap({
       for (const vehicle of vehicles.values()) {
         if (now - vehicle.seenAt > STALE_MS) {
           vehicles.delete(vehicle.id)
-        } else if (isShown(vehicle, view.current.modes, view.current.lines)) {
+        } else if (isShown(vehicle, view.current.modes, view.current.lines, view.current.picks)) {
           shown.push(vehicle)
           if (vehicle.id === view.current.selectedId) selected = vehicle
           if (isInside(vehicle, bounds)) count++
@@ -545,9 +547,9 @@ export default function LiveMap({
   }, [onSelect, onSelectStop, onStatus, onLocation, onProblem])
 
   useEffect(() => {
-    view.current = { modes, lines, selectedId, selectedStop }
+    view.current = { modes, lines, picks, selectedId, selectedStop }
     refresh.current()
-  }, [modes, lines, selectedId, selectedStop])
+  }, [modes, lines, picks, selectedId, selectedStop])
 
   useEffect(() => {
     tripRef.current = { trip, pickedStopId }

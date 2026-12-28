@@ -189,6 +189,15 @@ test('remembers typed lines, until they are cleared', async () => {
   expect(mapProps().lines).toEqual([])
 })
 
+test('remembers picked lines with their directions', () => {
+  const picks = [{ line: 'M2', direction: 2, towards: 'West' }]
+  localStorage.setItem('picked-lines', JSON.stringify([...picks, { line: 'M1' }, null]))
+  render(<App />)
+  expect(mapProps().picks).toEqual(picks)
+  expect(mapProps().modes).toEqual(ALL)
+  expect(screen.getByRole('button', { name: 'Remove M2 ← West' })).toBeInTheDocument()
+})
+
 test('shows the connection, the count and location problems', () => {
   render(<App />)
   const pills = screen.getByRole('group', { name: 'Shown on the map' })
@@ -283,10 +292,21 @@ test('lists the lines of a tapped stop, and a tap filters by them', async () => 
 
   const line = await within(card).findByRole('button', { name: /^9 ?Ilmala/ })
   await userEvent.click(line)
-  expect(mapProps().lines).toEqual(['9'])
+  expect(mapProps().picks).toEqual([{ line: '9', direction: 1, towards: 'Ilmala' }])
   expect(line).toHaveAttribute('aria-pressed', 'true')
   await userEvent.click(line)
+  expect(mapProps().picks).toEqual([])
+
+  await userEvent.click(line)
+  await userEvent.click(screen.getByRole('button', { name: 'Remove 9 → Ilmala' }))
+  expect(line).toHaveAttribute('aria-pressed', 'false')
+
+  // A typed line is on in both directions, so a tap turns it off.
+  await openMenu()
+  await userEvent.type(screen.getByRole('searchbox', { name: 'Lines' }), '9')
+  await userEvent.click(line)
   expect(mapProps().lines).toEqual([])
+  expect(mapProps().picks).toEqual([])
 
   await userEvent.click(within(card).getByRole('button', { name: 'Close' }))
   expect(mapProps().selectedStop).toBeNull()

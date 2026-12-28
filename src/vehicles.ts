@@ -100,10 +100,28 @@ export function describeDelay(delay: number): string {
   return `${amount} ${delay > 0 ? 'late' : 'early'}`
 }
 
-export function isShown(vehicle: Vehicle, modes: readonly Mode[], lines: readonly string[]) {
+/** A line in one direction, as picked at a stop. */
+export type LinePick = {
+  line: string
+  /** 1 or 2, as in the live feed and the timetable. */
+  direction: number
+  /** Where that leads, such as "East" or the last stop. */
+  towards: string
+}
+
+/** Lines are shown in both directions, picks in theirs. Without either, every line is shown. */
+export function isShown(
+  vehicle: Vehicle,
+  modes: readonly Mode[],
+  lines: readonly string[],
+  picks: readonly LinePick[],
+) {
+  if (!modes.includes(vehicle.mode)) return false
+  if (lines.length === 0 && picks.length === 0) return true
+  const name = vehicle.line.toUpperCase()
   return (
-    modes.includes(vehicle.mode) &&
-    (lines.length === 0 || lines.includes(vehicle.line.toUpperCase()))
+    lines.includes(name) ||
+    picks.some(({ line, direction }) => line === name && direction === vehicle.direction)
   )
 }
 

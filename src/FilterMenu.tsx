@@ -1,15 +1,18 @@
 import { useRef } from 'react'
+import { METRO_LABELS } from './departures.ts'
 import { MODES, separateLines } from './vehicles.ts'
-import type { Mode } from './vehicles.ts'
+import type { LinePick, Mode } from './vehicles.ts'
 
 type Props = {
   modes: Mode[]
   lines: string[]
+  picks: LinePick[]
   lineText: string
   connected: boolean
   count: number
   onToggle: (mode: Mode) => void
   onLineText: (text: string) => void
+  onTogglePick: (pick: LinePick) => void
 }
 
 type PillProps = { label: string; color?: string; onRemove: () => void }
@@ -24,7 +27,7 @@ function Pill({ label, color, onRemove }: PillProps) {
       style={color ? { '--mode': color, color: '#ffffff' } : undefined}
       onClick={onRemove}
     >
-      {label}
+      <span>{label}</span>
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="m6 6 12 12M18 6 6 18" />
       </svg>
@@ -34,7 +37,8 @@ function Pill({ label, color, onRemove }: PillProps) {
 
 /** The menu button, pills for what is chosen, and the dialog in which to choose it. */
 export default function FilterMenu(props: Props) {
-  const { modes, lines, lineText, connected, count, onToggle, onLineText } = props
+  const { modes, lines, picks, lineText, connected, count } = props
+  const { onToggle, onLineText, onTogglePick } = props
   const dialog = useRef<HTMLDialogElement>(null)
   const open = () => dialog.current?.showModal()
   const close = () => dialog.current?.close()
@@ -57,6 +61,14 @@ export default function FilterMenu(props: Props) {
             key={line}
             label={line}
             onRemove={() => onLineText(lines.filter((other) => other !== line).join(', '))}
+          />
+        ))}
+        {picks.map((pick) => (
+          <Pill
+            key={`${pick.line} ${pick.direction}`}
+            // West points left, as on the switch in the stop's card.
+            label={`${pick.line} ${pick.towards === METRO_LABELS[2] ? '←' : '→'} ${pick.towards}`}
+            onRemove={() => onTogglePick(pick)}
           />
         ))}
       </div>

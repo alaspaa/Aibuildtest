@@ -90,10 +90,20 @@ describe('filters', () => {
   })
 
   test('needs both the type and the line to match', () => {
-    expect(isShown(metro, ALL, [])).toBe(true)
-    expect(isShown(metro, ALL, ['M1'])).toBe(true)
-    expect(isShown(metro, ALL, ['M'])).toBe(false)
-    expect(isShown(metro, ['bus'], [])).toBe(false)
+    expect(isShown(metro, ALL, [], [])).toBe(true)
+    expect(isShown(metro, ALL, ['M1'], [])).toBe(true)
+    expect(isShown(metro, ALL, ['M'], [])).toBe(false)
+    expect(isShown(metro, ['bus'], [], [])).toBe(false)
+  })
+
+  test('shows a picked line in its direction only, unless it is typed too', () => {
+    const pick = { line: 'M1', direction: metro.direction, towards: 'East' }
+    const other = { ...pick, direction: 3 - metro.direction }
+    expect(isShown(metro, ALL, [], [pick])).toBe(true)
+    expect(isShown(metro, ALL, [], [other])).toBe(false)
+    expect(isShown(metro, ALL, [], [other, pick])).toBe(true)
+    expect(isShown(metro, ALL, ['M1'], [other])).toBe(true)
+    expect(isShown(metro, ALL, ['M2'], [other])).toBe(false)
   })
 })
 

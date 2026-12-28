@@ -195,7 +195,14 @@ main {
   touch-action: manipulation;
 }
 
+.pill span {
+  max-width: 11rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .pill svg {
+  flex-shrink: 0;
   width: 1rem;
   margin-right: -0.25rem;
   fill: none;

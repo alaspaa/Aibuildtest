@@ -1,8 +1,9 @@
 import { MODES } from './vehicles.ts'
-import type { Mode } from './vehicles.ts'
+import type { LinePick, Mode } from './vehicles.ts'
 
 const MODES_KEY = 'vehicle-types'
 const LINES_KEY = 'lines'
+const PICKS_KEY = 'picked-lines'
 
 function save(key: string, value: string) {
   try {
@@ -39,4 +40,24 @@ export function loadLineText(): string {
 
 export function saveLineText(text: string) {
   save(LINES_KEY, text)
+}
+
+/** The lines picked at stops last time, with their directions. */
+export function loadPicks(): LinePick[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(PICKS_KEY) ?? '[]')
+    if (!Array.isArray(saved)) return []
+    return saved.filter(
+      (pick) =>
+        typeof pick?.line === 'string' &&
+        typeof pick.direction === 'number' &&
+        typeof pick.towards === 'string',
+    )
+  } catch {
+    return []
+  }
+}
+
+export function savePicks(picks: LinePick[]) {
+  save(PICKS_KEY, JSON.stringify(picks))
 }
