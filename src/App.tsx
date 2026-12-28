@@ -23,12 +23,16 @@ const ALL_MODES: Mode[] = MODES.map(({ id }) => id)
 const NO_MODES: Mode[] = []
 
 export default function App() {
-  // Null until the user has chosen types, now or on an earlier visit.
-  const [chosenModes, setChosenModes] = useState(loadModes)
   const [location, setLocation] = useState<UserLocation>({ state: 'unknown', place: null })
   const map = useRef<MapHandle>(null)
   const [lineText, setLineText] = useState(loadLineText)
   const [picks, setPicks] = useState(loadPicks)
+  // Null until the user has chosen types, now or on an earlier visit. Choosing none
+  // counts on a later visit only when there are lines to show instead.
+  const [chosenModes, setChosenModes] = useState(() => {
+    const saved = loadModes()
+    return saved?.length || lineText.trim() || picks.length > 0 ? saved : null
+  })
   const [status, setStatus] = useState<MapStatus>({
     connected: false,
     count: 0,
@@ -43,8 +47,10 @@ export default function App() {
   const outlines = useOutlines(picks)
   const lines = useMemo(() => parseLines(lineText), [lineText])
   // Without a location or a choice, loading every vehicle would only waste data.
-  const hasChoice = location.state === 'here' || lines.length > 0 || picks.length > 0
+  const hasLines = lines.length > 0 || picks.length > 0
+  const hasChoice = location.state === 'here' || hasLines
   const modes = chosenModes ?? (hasChoice ? ALL_MODES : NO_MODES)
+  const showsNothing = modes.length === 0 && !hasLines
 
   const select = useCallback((id: string | null) => {
     setSelectedId(id)
@@ -105,12 +111,12 @@ export default function App() {
         onLocation={setLocation}
         onProblem={setProblem}
       />
-      {modes.length === 0 && location.state === 'none' && (
+      {showsNothing && location.state === 'none' && (
         <button type="button" className="hint" onClick={() => map.current?.nearMe()}>
           Choose vehicle types from the menu, or <b>tap here to see what is near you</b>
         </button>
       )}
-      {modes.length === 0 && (location.state === 'elsewhere' || location.state === 'here') && (
+      {showsNothing && (location.state === 'elsewhere' || location.state === 'here') && (
         <p className="hint">Choose vehicle types from the menu</p>
       )}
       {status.selected && (

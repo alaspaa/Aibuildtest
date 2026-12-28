@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { describeDelay, isShown, MODES, parseLines, parseVehicle, separateLines, topicsFor, vehicleTopic } from './vehicles.ts'
+import { describeDelay, isShown, MODES, modesToLoad, parseLines, parseVehicle, separateLines, topicsFor, vehicleTopic } from './vehicles.ts'
 import type { Mode } from './vehicles.ts'
 
 const ALL: Mode[] = MODES.map(({ id }) => id)
@@ -89,11 +89,13 @@ describe('filters', () => {
     expect(separateLines(typed)).toBe(separated)
   })
 
-  test('needs both the type and the line to match', () => {
+  test('goes by the type, unless there are lines', () => {
     expect(isShown(metro, ALL, [], [])).toBe(true)
     expect(isShown(metro, ALL, ['M1'], [])).toBe(true)
     expect(isShown(metro, ALL, ['M'], [])).toBe(false)
     expect(isShown(metro, ['bus'], [], [])).toBe(false)
+    expect(isShown(metro, ['bus'], ['M1'], [])).toBe(true)
+    expect(isShown(metro, ['metro'], ['7'], [])).toBe(false)
   })
 
   test('shows a picked line in its direction only, unless it is typed too', () => {
@@ -105,6 +107,15 @@ describe('filters', () => {
     expect(isShown(metro, ALL, ['M1'], [other])).toBe(true)
     expect(isShown(metro, ALL, ['M2'], [other])).toBe(false)
   })
+})
+
+test('loads the types that the chosen lines need', () => {
+  const pick = { line: 'M1', direction: 1, towards: 'East' }
+  const outline = { mode: 'metro' as const, destination: 'Vuosaari', routes: ['31M1'] }
+  expect(modesToLoad(['bus'], [], [])).toEqual(['bus'])
+  expect(modesToLoad(['bus'], [], [{ ...pick, outline }])).toEqual(['metro'])
+  expect(modesToLoad(['bus'], [], [pick])).toEqual(ALL)
+  expect(modesToLoad([], ['7'], [{ ...pick, outline }])).toEqual(ALL)
 })
 
 describe('topicsFor', () => {

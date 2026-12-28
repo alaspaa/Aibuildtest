@@ -16,10 +16,11 @@ function save(key: string, value: string) {
 /** The vehicle types chosen last time, or null when there was no choice. */
 export function loadModes(): Mode[] | null {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(MODES_KEY) ?? '[]')
+    const saved: unknown = JSON.parse(localStorage.getItem(MODES_KEY) ?? 'null')
     if (!Array.isArray(saved)) return null
     const modes = MODES.map(({ id }) => id).filter((id) => saved.includes(id))
-    return modes.length > 0 ? modes : null
+    // An empty list is a choice too, to see only the chosen lines.
+    return modes.length === saved.length ? modes : null
   } catch {
     return null
   }

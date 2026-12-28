@@ -12,7 +12,7 @@ import type { MapStop } from './stops.ts'
 import { trackUser } from './userLocation.ts'
 import type { Outline } from './useOutlines.ts'
 import type { UserLocation } from './userLocation.ts'
-import { isInside, isShown, MODES, parseVehicle, topicsFor, vehicleTopic } from './vehicles.ts'
+import { isInside, isShown, modesToLoad, MODES, parseVehicle, topicsFor, vehicleTopic } from './vehicles.ts'
 import type { Bounds, LinePick, Mode, Vehicle } from './vehicles.ts'
 import { isInHslArea, loadView, placeIfAllowed, saveView } from './view.ts'
 
@@ -163,7 +163,7 @@ export default function LiveMap({
   const refresh = useRef(() => {})
   const tripRef = useRef({ trip, pickedStopId })
   const refreshTrip = useRef(() => {})
-  const outlinesRef = useRef({ outlines, modes })
+  const outlinesRef = useRef(outlines)
   const refreshOutlines = useRef(() => {})
   const userRef = useRef<ReturnType<typeof trackUser> | null>(null)
   useImperativeHandle(
@@ -279,16 +279,13 @@ export default function LiveMap({
     refreshTrip.current = drawTrip
 
     function drawOutlines() {
-      const { outlines, modes } = outlinesRef.current
       map.getSource<GeoJSONSource>('outlines')?.setData({
         type: 'FeatureCollection',
-        features: outlines
-          .filter(({ mode }) => modes.includes(mode))
-          .map(({ line, mode, path }) => ({
-            type: 'Feature',
-            geometry: { type: 'LineString', coordinates: path.map(({ lat, lng }) => [lng, lat]) },
-            properties: { line, mode },
-          })),
+        features: outlinesRef.current.map(({ line, mode, path }) => ({
+          type: 'Feature',
+          geometry: { type: 'LineString', coordinates: path.map(({ lat, lng }) => [lng, lat]) },
+          properties: { line, mode },
+        })),
       })
     }
     refreshOutlines.current = drawOutlines
@@ -350,13 +347,13 @@ export default function LiveMap({
 
     function follow() {
       const bounds = boundsOf(map)
-      const { modes, selectedId } = view.current
+      const { modes, lines, picks, selectedId } = view.current
       // Vehicles outside the view get no more updates, so they would freeze in place.
       // Only the selected one is followed everywhere.
       for (const vehicle of vehicles.values()) {
         if (vehicle.id !== selectedId && !isInside(vehicle, bounds)) vehicles.delete(vehicle.id)
       }
-      const topics = topicsFor(bounds, modes)
+      const topics = topicsFor(bounds, modesToLoad(modes, lines, picks))
       feed?.setTopics(selectedId ? [...topics, vehicleTopic(selectedId)] : topics)
       draw()
       showStops()
@@ -613,9 +610,9 @@ export default function LiveMap({
   }, [trip, pickedStopId])
 
   useEffect(() => {
-    outlinesRef.current = { outlines, modes }
+    outlinesRef.current = outlines
     refreshOutlines.current()
-  }, [outlines, modes])
+  }, [outlines])
 
   return <div ref={container} className="map" />
 }

@@ -111,20 +111,35 @@ export type LinePick = {
   outline?: { mode: Mode; destination: string; routes: string[] }
 }
 
-/** Lines are shown in both directions, picks in theirs. Without either, every line is shown. */
+/**
+ * Chosen lines show whatever the types are: typed ones in both directions, picks in theirs.
+ * Without either, every line of the chosen types shows.
+ */
 export function isShown(
   vehicle: Vehicle,
   modes: readonly Mode[],
   lines: readonly string[],
   picks: readonly LinePick[],
 ) {
-  if (!modes.includes(vehicle.mode)) return false
-  if (lines.length === 0 && picks.length === 0) return true
+  if (lines.length === 0 && picks.length === 0) return modes.includes(vehicle.mode)
   const name = vehicle.line.toUpperCase()
   return (
     lines.includes(name) ||
     picks.some(({ line, direction }) => line === name && direction === vehicle.direction)
   )
+}
+
+/** The types to ask the feed for, so that every vehicle to show is among them. */
+export function modesToLoad(
+  modes: readonly Mode[],
+  lines: readonly string[],
+  picks: readonly LinePick[],
+): readonly Mode[] {
+  if (lines.length === 0 && picks.length === 0) return modes
+  const picked = picks.flatMap(({ outline }) => outline?.mode ?? [])
+  // A typed line can be of any type.
+  if (lines.length > 0 || picked.length < picks.length) return MODES.map(({ id }) => id)
+  return [...new Set(picked)]
 }
 
 export function isInside(

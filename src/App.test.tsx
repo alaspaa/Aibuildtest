@@ -384,3 +384,18 @@ test('gives the walking time to a picked stop', async () => {
   act(() => mapProps().onSelect('another'))
   expect(mapProps().pickedStopId).toBeNull()
 })
+
+test('keeps showing lines when every type is off, also on the next visit', async () => {
+  localStorage.setItem('lines', '15')
+  localStorage.setItem('vehicle-types', '["tram"]')
+  const { unmount } = render(<App />)
+  await userEvent.click(screen.getByRole('button', { name: 'Remove Tram' }))
+  locate('none')
+  expect(screen.queryByText(/Choose vehicle types/)).not.toBeInTheDocument()
+  unmount()
+
+  render(<App />)
+  locate('here')
+  expect(mapProps().modes).toEqual([])
+  expect(mapProps().lines).toEqual(['15'])
+})
