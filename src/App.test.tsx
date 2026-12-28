@@ -302,10 +302,15 @@ test('lists the lines of a tapped stop, and a tap filters by them', async () => 
 
   const line = await within(card).findByRole('button', { name: /^9 ?Ilmala/ })
   await userEvent.click(line)
-  expect(mapProps().picks).toEqual([{ line: '9', direction: 1, towards: 'Ilmala' }])
+  expect(mapProps().picks).toMatchObject([{ line: '9', direction: 1, towards: 'Ilmala' }])
+  const [from, to] = route.paths.way.map(([lat, lng]) => ({ lat, lng }))
+  await waitFor(() =>
+    expect(mapProps().outlines).toEqual([{ line: '9', mode: 'tram', path: [from, to] }]),
+  )
   expect(line).toHaveAttribute('aria-pressed', 'true')
   await userEvent.click(line)
   expect(mapProps().picks).toEqual([])
+  await waitFor(() => expect(mapProps().outlines).toEqual([]))
 
   await userEvent.click(line)
   await userEvent.click(screen.getByRole('button', { name: 'Remove 9 towards Ilmala' }))

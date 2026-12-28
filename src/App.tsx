@@ -13,6 +13,7 @@ import {
 import type { MapStop } from './stops.ts'
 import StopCard from './StopCard.tsx'
 import type { UserLocation } from './userLocation.ts'
+import { useOutlines } from './useOutlines.ts'
 import { useTripAhead } from './useTripAhead.ts'
 import VehicleCard from './VehicleCard.tsx'
 import { MODES, parseLines } from './vehicles.ts'
@@ -39,6 +40,7 @@ export default function App() {
   const [stopPlace, setStopPlace] = useState<{ lat: number; lng: number } | null>(null)
   const [problem, setProblem] = useState('')
   const trip = useTripAhead(status.selected)
+  const outlines = useOutlines(picks)
   const lines = useMemo(() => parseLines(lineText), [lineText])
   // Without a location or a choice, loading every vehicle would only waste data.
   const hasChoice = location.state === 'here' || lines.length > 0 || picks.length > 0
@@ -92,6 +94,7 @@ export default function App() {
         modes={modes}
         lines={lines}
         picks={picks}
+        outlines={outlines}
         selectedId={selectedId}
         trip={trip === 'failed' ? null : trip}
         pickedStopId={pickedStopId}

@@ -94,7 +94,13 @@ export default function StopCard(props: Props) {
                   <button
                     type="button"
                     aria-pressed={chosen}
-                    onClick={() => onTogglePick({ line, direction, towards })}
+                    onClick={() => {
+                      const ids = stop.routes.filter(
+                        (_, index) => Array.isArray(routes) && routes[index].line === name,
+                      )
+                      const outline = { mode: stop.mode, destination, routes: ids }
+                      onTogglePick({ line, direction, towards, outline })
+                    }}
                   >
                     <strong>{name}</strong>
                     <span>

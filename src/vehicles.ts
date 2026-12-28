@@ -107,6 +107,8 @@ export type LinePick = {
   direction: number
   /** Where that leads, such as "East" or the last stop. */
   towards: string
+  /** What it takes to draw its route. Missing in picks saved before the map drew them. */
+  outline?: { mode: Mode; destination: string; routes: string[] }
 }
 
 /** Lines are shown in both directions, picks in theirs. Without either, every line is shown. */

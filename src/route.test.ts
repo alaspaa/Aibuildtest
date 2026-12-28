@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { tripAhead } from './route.ts'
+import { linePath, tripAhead } from './route.ts'
 import type { RouteData } from './route.ts'
 import type { Vehicle } from './vehicles.ts'
 
@@ -130,4 +130,13 @@ test('finds the right pass where the path uses a street twice', () => {
     [60, 24.02],
     [60, 24.005],
   ])
+})
+
+test('draws a line the way most of its trips go', () => {
+  const lngs = (direction: number, destination: string) =>
+    linePath([route], direction, destination).map(({ lat, lng }) => [lat, lng])
+  // Both ways to Ilmala have two departures, and then the first counts.
+  expect(lngs(1, 'Ilmala')).toEqual([[60, 24], [60, 24.03]])
+  expect(lngs(2, 'Kamppi')).toEqual([[60, 24.03], [60, 24]])
+  expect(lngs(2, 'Ilmala')).toEqual([])
 })

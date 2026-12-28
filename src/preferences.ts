@@ -51,7 +51,8 @@ export function loadPicks(): LinePick[] {
       (pick) =>
         typeof pick?.line === 'string' &&
         typeof pick.direction === 'number' &&
-        typeof pick.towards === 'string',
+        typeof pick.towards === 'string' &&
+        (pick.outline === undefined || Array.isArray(pick.outline?.routes)),
     )
   } catch {
     return []

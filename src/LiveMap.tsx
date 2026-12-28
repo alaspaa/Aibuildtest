@@ -10,6 +10,7 @@ import { loadStops } from './route.ts'
 import type { TripAhead } from './route.ts'
 import type { MapStop } from './stops.ts'
 import { trackUser } from './userLocation.ts'
+import type { Outline } from './useOutlines.ts'
 import type { UserLocation } from './userLocation.ts'
 import { isInside, isShown, MODES, parseVehicle, topicsFor, vehicleTopic } from './vehicles.ts'
 import type { Bounds, LinePick, Mode, Vehicle } from './vehicles.ts'
@@ -65,6 +66,8 @@ type Props = {
   modes: readonly Mode[]
   lines: readonly string[]
   picks: readonly LinePick[]
+  /** The routes of the picked lines, drawn faintly. */
+  outlines: readonly Outline[]
   selectedId: string | null
   /** The rest of the selected vehicle's trip, drawn on the map. */
   trip: TripAhead | null
@@ -144,6 +147,7 @@ export default function LiveMap({
   modes,
   lines,
   picks,
+  outlines,
   selectedId,
   trip,
   pickedStopId,
@@ -159,6 +163,8 @@ export default function LiveMap({
   const refresh = useRef(() => {})
   const tripRef = useRef({ trip, pickedStopId })
   const refreshTrip = useRef(() => {})
+  const outlinesRef = useRef({ outlines, modes })
+  const refreshOutlines = useRef(() => {})
   const userRef = useRef<ReturnType<typeof trackUser> | null>(null)
   useImperativeHandle(
     ref,
@@ -272,6 +278,21 @@ export default function LiveMap({
     }
     refreshTrip.current = drawTrip
 
+    function drawOutlines() {
+      const { outlines, modes } = outlinesRef.current
+      map.getSource<GeoJSONSource>('outlines')?.setData({
+        type: 'FeatureCollection',
+        features: outlines
+          .filter(({ mode }) => modes.includes(mode))
+          .map(({ line, mode, path }) => ({
+            type: 'Feature',
+            geometry: { type: 'LineString', coordinates: path.map(({ lat, lng }) => [lng, lat]) },
+            properties: { line, mode },
+          })),
+      })
+    }
+    refreshOutlines.current = drawOutlines
+
     function showStops() {
       const { modes, selectedId, selectedStop } = view.current
       if (!map.getLayer('all-stops')) return
@@ -367,12 +388,31 @@ export default function LiveMap({
     let hasStyle = false
     map.on('style.load', () => {
       hasStyle = true
-      for (const source of ['all-stops', 'selected-stop', 'path', 'stops', 'vehicles']) {
+      for (const source of [
+        'outlines',
+        'all-stops',
+        'selected-stop',
+        'path',
+        'stops',
+        'vehicles',
+      ]) {
         map.addSource(source, {
           type: 'geojson',
           data: { type: 'FeatureCollection', features: [] },
         })
       }
+      // Where lines share a street, their colours add up.
+      map.addLayer({
+        id: 'outlines',
+        type: 'line',
+        source: 'outlines',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': STOP_COLOR,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3, 14, 6],
+          'line-opacity': 0.28,
+        },
+      })
       map.addLayer({
         id: 'all-stops',
         type: 'circle',
@@ -400,6 +440,21 @@ export default function LiveMap({
       })
       // The plain background comes without letters.
       if (map.getStyle().glyphs) {
+        // Tells lines of the same type apart.
+        map.addLayer({
+          id: 'outline-names',
+          type: 'symbol',
+          source: 'outlines',
+          layout: {
+            'symbol-placement': 'line',
+            'symbol-spacing': 160,
+            'text-field': ['get', 'line'],
+            'text-font': ['Noto Sans Bold'],
+            'text-size': 12,
+            'text-rotation-alignment': 'viewport',
+          },
+          paint: { 'text-color': STOP_COLOR, 'text-halo-color': '#ffffff', 'text-halo-width': 2 },
+        })
         map.addLayer({
           id: 'stop-names',
           type: 'symbol',
@@ -474,6 +529,7 @@ export default function LiveMap({
       })
       draw()
       drawTrip()
+      drawOutlines()
       showStops()
     })
     map.on('click', ({ point }) => {
@@ -555,6 +611,11 @@ export default function LiveMap({
     tripRef.current = { trip, pickedStopId }
     refreshTrip.current()
   }, [trip, pickedStopId])
+
+  useEffect(() => {
+    outlinesRef.current = { outlines, modes }
+    refreshOutlines.current()
+  }, [outlines, modes])
 
   return <div ref={container} className="map" />
 }

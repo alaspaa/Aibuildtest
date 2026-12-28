@@ -5,6 +5,8 @@ import type { Mode, Vehicle } from './vehicles.ts'
 /** Latitude, longitude and kilometres from the start of the path. */
 type PathPoint = [lat: number, lng: number, km: number]
 
+type Place = { lat: number; lng: number }
+
 /** One file per route, made by scripts/build-routes.mjs from HSL's timetable. */
 export type RouteData = {
   /** The number or letters on the vehicles. Missing for routes outside the timetable. */
@@ -43,7 +45,7 @@ export type TripAhead = {
   /** The next stop and those after it. Holds only the next stop when the rest are not known. */
   stops: Stop[]
   /** From the vehicle to the last stop. Empty when not known. */
-  path: { lat: number; lng: number }[]
+  path: Place[]
 }
 
 async function fetchJson(file: string) {
@@ -165,4 +167,20 @@ export function tripAhead(route: RouteData, vehicle: Vehicle): TripAhead {
   const leg = slicePath(path, distances[Math.max(0, next - 1)], distances[next])
   const ahead = slicePath(path, closestDistance(leg, vehicle), distances[distances.length - 1])
   return { stops, path: ahead.map(([lat, lng]) => ({ lat, lng })) }
+}
+
+/** The way that most trips of a line take to a destination. Empty when there are none. */
+export function linePath(routes: RouteData[], direction: number, destination: string): Place[] {
+  let path: PathPoint[] = []
+  let mostTrips = 0
+  for (const { stops, paths, patterns } of routes) {
+    for (const pattern of patterns) {
+      const [name] = stops[pattern.stops[pattern.stops.length - 1]]
+      const trips = Object.keys(pattern.trips).length
+      if (pattern.direction !== direction || name !== destination || trips <= mostTrips) continue
+      path = paths[pattern.shape]
+      mostTrips = trips
+    }
+  }
+  return path.map(([lat, lng]) => ({ lat, lng }))
 }
