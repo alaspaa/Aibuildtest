@@ -34,9 +34,10 @@ function Pill({ label, color, towards, onRemove }: PillProps) {
     >
       {label}
       {towards && (
-        // A railway switch, like the sign on the Option key.
+        // A one-way sign. It says that only one direction shows, not which.
         <svg viewBox="0 0 24 24" aria-hidden="true" className="one-way">
-          <path d="M2 6h6l8 12h6M14 6h8" />
+          <circle cx="12" cy="12" r="10" />
+          <path d="M7 12h10M13.5 8.5 17 12l-3.5 3.5" />
         </svg>
       )}
       <svg viewBox="0 0 24 24" aria-hidden="true">
