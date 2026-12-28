@@ -33,7 +33,7 @@ const trip = (trip_id) => ({
 })
 
 test('keeps trips whole when their rows are mixed, as in the metro', async () => {
-  const { files, allStops } = await buildRoutes(
+  const { files, allStops, lineRoutes } = await buildRoutes(
     reader({
       stops: ['a', 'b', 'c', 'unused'].map((id, i) => ({
         stop_id: id,
@@ -66,6 +66,7 @@ test('keeps trips whole when their rows are mixed, as in the metro', async () =>
 
   expect(allStops.get('a')).toEqual(['A', 60, 24, 'metro', ['31M1']])
   expect(allStops.get('unused')).toHaveLength(3)
+  expect(lineRoutes).toEqual({ M1: [['metro', '31M1']] })
 
   const [[route, { line, patterns, dates }]] = files
   expect(line).toBe('M1')

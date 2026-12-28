@@ -305,7 +305,7 @@ test('lists the lines of a tapped stop, and a tap filters by them', async () => 
   expect(mapProps().picks).toMatchObject([{ line: '9', direction: 1, towards: 'Ilmala' }])
   const [from, to] = route.paths.way.map(([lat, lng]) => ({ lat, lng }))
   await waitFor(() =>
-    expect(mapProps().outlines).toEqual([{ line: '9', mode: 'tram', path: [from, to] }]),
+    expect(mapProps().outlines).toEqual([{ line: '9', mode: 'tram', paths: [[from, to]] }]),
   )
   expect(line).toHaveAttribute('aria-pressed', 'true')
   await userEvent.click(line)

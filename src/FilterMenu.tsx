@@ -117,7 +117,7 @@ export default function FilterMenu(props: Props) {
           <input
             type="search"
             aria-label="Lines"
-            placeholder="Lines, e.g. 7 550"
+            placeholder="Lines, e.g. 7 M1"
             value={lineText}
             onChange={({ target }) => {
               // Changing the text moves the cursor to the end, so only do it there.

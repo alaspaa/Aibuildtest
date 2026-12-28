@@ -44,8 +44,8 @@ export default function App() {
   const [stopPlace, setStopPlace] = useState<{ lat: number; lng: number } | null>(null)
   const [problem, setProblem] = useState('')
   const trip = useTripAhead(status.selected)
-  const outlines = useOutlines(picks)
   const lines = useMemo(() => parseLines(lineText), [lineText])
+  const outlines = useOutlines(lines, picks)
   // Without a location or a choice, loading every vehicle would only waste data.
   const hasLines = lines.length > 0 || picks.length > 0
   const hasChoice = location.state === 'here' || hasLines

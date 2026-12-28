@@ -10,7 +10,7 @@ import { loadStops } from './route.ts'
 import type { TripAhead } from './route.ts'
 import type { MapStop } from './stops.ts'
 import { trackUser } from './userLocation.ts'
-import type { Outline } from './useOutlines.ts'
+import type { Outline } from './outlines.ts'
 import type { UserLocation } from './userLocation.ts'
 import { isInside, isShown, modesToLoad, MODES, parseVehicle, topicsFor, vehicleTopic } from './vehicles.ts'
 import type { Bounds, LinePick, Mode, Vehicle } from './vehicles.ts'
@@ -66,7 +66,7 @@ type Props = {
   modes: readonly Mode[]
   lines: readonly string[]
   picks: readonly LinePick[]
-  /** The routes of the picked lines, drawn faintly. */
+  /** The routes of the chosen lines, drawn faintly. */
   outlines: readonly Outline[]
   selectedId: string | null
   /** The rest of the selected vehicle's trip, drawn on the map. */
@@ -281,9 +281,12 @@ export default function LiveMap({
     function drawOutlines() {
       map.getSource<GeoJSONSource>('outlines')?.setData({
         type: 'FeatureCollection',
-        features: outlinesRef.current.map(({ line, mode, path }) => ({
+        features: outlinesRef.current.map(({ line, mode, paths }) => ({
           type: 'Feature',
-          geometry: { type: 'LineString', coordinates: path.map(({ lat, lng }) => [lng, lat]) },
+          geometry: {
+            type: 'MultiLineString',
+            coordinates: paths.map((path) => path.map(({ lat, lng }) => [lng, lat])),
+          },
           properties: { line, mode },
         })),
       })

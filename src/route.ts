@@ -76,6 +76,18 @@ export async function loadStops(): Promise<MapStop[]> {
   )
 }
 
+type LineRoutes = Record<string, [mode: Mode, route: string][]>
+let lineRoutes: Promise<LineRoutes> | null = null
+
+/** The routes of every line, by the line's name in capitals. */
+export function loadLineRoutes(): Promise<LineRoutes> {
+  if (!lineRoutes) {
+    lineRoutes = fetchJson('_lines.json').then((lines) => lines ?? {})
+    lineRoutes.catch(() => (lineRoutes = null))
+  }
+  return lineRoutes
+}
+
 const loaded = new Map<string, Promise<RouteData>>()
 
 export function loadRoute(id: string): Promise<RouteData> {
@@ -169,15 +181,19 @@ export function tripAhead(route: RouteData, vehicle: Vehicle): TripAhead {
   return { stops, path: ahead.map(([lat, lng]) => ({ lat, lng })) }
 }
 
-/** The way that most trips of a line take to a destination. Empty when there are none. */
-export function linePath(routes: RouteData[], direction: number, destination: string): Place[] {
+/**
+ * The way that most trips of a line take in a direction, to one destination if it is given.
+ * Empty when there are none.
+ */
+export function linePath(routes: RouteData[], direction: number, destination?: string): Place[] {
   let path: PathPoint[] = []
   let mostTrips = 0
   for (const { stops, paths, patterns } of routes) {
     for (const pattern of patterns) {
       const [name] = stops[pattern.stops[pattern.stops.length - 1]]
       const trips = Object.keys(pattern.trips).length
-      if (pattern.direction !== direction || name !== destination || trips <= mostTrips) continue
+      if (pattern.direction !== direction || trips <= mostTrips) continue
+      if (destination !== undefined && name !== destination) continue
       path = paths[pattern.shape]
       mostTrips = trips
     }

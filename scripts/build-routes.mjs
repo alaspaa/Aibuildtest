@@ -1,5 +1,5 @@
 // Turns HSL's timetable package (GTFS) into one small file per route, with its stops, times and path,
-// and a file with all stops.
+// a file with all stops, and one that tells which routes each line has.
 // Usage: npm run routes [-- path/to/hsl.zip]. Without a path, the latest package is downloaded.
 // Needs the unzip command.
 import { spawn } from 'node:child_process'
@@ -204,11 +204,15 @@ export async function buildRoutes(read) {
 
   // Adds a type and routes to each stop. Stops without them are not in use in the coming days.
   const lines = new Map()
+  // Line to its routes, each with the type.
+  const lineRoutes = {}
   await read('routes', ['route_id', 'route_short_name', 'route_type'], (id, line, type) => {
     lines.set(id, line)
+    const mode = MODES[type] ?? 'bus'
+    if (routes.has(id)) (lineRoutes[line.toUpperCase()] ??= []).push([mode, id])
     for (const stop of new Set([...(routes.get(id)?.values() ?? [])].flatMap(({ stops }) => stops))) {
       const fields = allStops.get(stop)
-      fields[3] ??= MODES[type] ?? 'bus'
+      fields[3] ??= mode
       fields[4] ??= []
       fields[4].push(id)
     }
@@ -240,7 +244,7 @@ export async function buildRoutes(read) {
     const paths = Object.fromEntries(sorted.map(({ shape }) => [shape, shapes.get(shape)]))
     return [route, { line: lines.get(route), stops, dates, paths, patterns: sorted }]
   })
-  return { files, allStops }
+  return { files, allStops, lineRoutes }
 }
 
 async function main() {
@@ -253,7 +257,7 @@ async function main() {
       if (!response.ok) throw new Error(`${GTFS_URL} answered ${response.status}`)
       await pipeline(Readable.fromWeb(response.body), createWriteStream(zip))
     }
-    const { files, allStops } = await buildRoutes((...table) => readTable(zip, ...table))
+    const { files, allStops, lineRoutes } = await buildRoutes((...table) => readTable(zip, ...table))
     if (files.length < MIN_ROUTES) throw new Error(`Only ${files.length} routes in the timetable`)
 
     await rm('public/timetable', { recursive: true, force: true })
@@ -262,6 +266,7 @@ async function main() {
       await writeFile(join(OUTPUT, `${route}.json`), JSON.stringify(data))
     }
     await writeFile(join(OUTPUT, '_stops.json'), JSON.stringify(Object.fromEntries(allStops)))
+    await writeFile(join(OUTPUT, '_lines.json'), JSON.stringify(lineRoutes))
     console.log(`Wrote ${files.length} routes to ${OUTPUT}`)
   } finally {
     await rm(temporary, { recursive: true, force: true })
