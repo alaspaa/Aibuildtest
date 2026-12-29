@@ -410,7 +410,7 @@ export default function LiveMap({
         paint: {
           'line-color': STOP_COLOR,
           'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3, 14, 6],
-          'line-opacity': 0.28,
+          'line-opacity': 0.42,
         },
       })
       map.addLayer({
