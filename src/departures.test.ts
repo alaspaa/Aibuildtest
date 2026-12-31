@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { linesAt, waysFrom } from './departures.ts'
+import { linesAt, scheduleAt, waysFrom } from './departures.ts'
 import type { RouteData } from './route.ts'
 import type { MapStop } from './stops.ts'
 
@@ -57,6 +57,34 @@ test('gives nothing when the timetable does not reach today', () => {
 
 test('leaves out trips that end at the stop', () => {
   expect(linesAt(['c'], [route('9', { '09:30': [[TODAY, 0]] })], at('09:22'))).toEqual([])
+})
+
+test('gives the whole day of one line, with the night after it', () => {
+  const line = { line: '9', direction: 1, destination: 'Ilmala' }
+  const routes = [
+    route('9', {
+      '05:10': [[TODAY | TOMORROW, 0]],
+      '09:30': [[TODAY, 0]],
+      '10:00': [[TOMORROW, 0]],
+      '00:30': [[YESTERDAY | TODAY, 0, 1]],
+    }),
+    route('7', { '09:25': [[TODAY, 0]] }),
+  ]
+  const today = {
+    date: '2026-12-24',
+    departures: [
+      { time: '05:12', past: true },
+      { time: '09:32', past: false },
+      { time: '00:32', past: false },
+    ],
+  }
+  expect(scheduleAt(['b'], routes, at('09:32'), line)).toEqual(today)
+  // At night, the evening before still counts.
+  expect(scheduleAt(['b'], routes, at('00:10'), line)).toEqual({
+    date: '2026-12-23',
+    departures: [{ time: '00:32', past: false }],
+  })
+  expect(scheduleAt(['b'], [{ ...routes[0], dates: ['2026-12-01'] }], at('09:32'), line)).toBeNull()
 })
 
 describe('waysFrom', () => {

@@ -535,6 +535,96 @@ dialog[open]::backdrop {
   list-style: none;
 }
 
+.lines li {
+  display: flex;
+}
+
+.lines .show-schedule {
+  flex-shrink: 0;
+  width: 2.5rem;
+  color: var(--muted);
+}
+
+.schedule {
+  position: relative;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--line);
+}
+
+.schedule table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.card .schedule-title {
+  padding: 0 0.75rem 0.5rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* Leaves long destinations more room. */
+.card-head:has(+ .schedule-title) {
+  gap: 0.5rem;
+}
+
+.card-head:has(+ .schedule-title) button {
+  width: 2.5rem;
+}
+
+.schedule th,
+.schedule td {
+  padding: 0.25rem 0.75rem;
+  vertical-align: top;
+}
+
+.schedule th {
+  width: 1.25rem;
+  padding-right: 0;
+}
+
+.schedule td {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem 0.75rem;
+}
+
+.schedule time {
+  margin: 0;
+}
+
+.schedule .past {
+  opacity: 0.55;
+}
+
+.schedule .next-time {
+  border-radius: 0.125rem;
+  outline: 2px solid var(--chosen);
+  outline-offset: 2px;
+  font-weight: 600;
+}
+
+.stop-card .back {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: inherit;
+  font: inherit;
+  touch-action: manipulation;
+}
+
+.back svg {
+  margin: 0;
+}
+
 .lines button {
   display: flex;
   align-items: center;

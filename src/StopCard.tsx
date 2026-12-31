@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { HOURS_AHEAD, METRO_LABELS, waysFrom } from './departures.ts'
+import { HOURS_AHEAD, METRO_LABELS, scheduleAt, waysFrom } from './departures.ts'
+import type { StopLine } from './departures.ts'
+import LineSchedule from './LineSchedule.tsx'
 import { loadRoute } from './route.ts'
 import type { RouteData } from './route.ts'
 import { isRail } from './stops.ts'
@@ -37,6 +39,7 @@ export default function StopCard(props: Props) {
   const { stop, location, lines, picks, onTogglePick, onPlace, onClose } = props
   const [routes, setRoutes] = useState<RouteData[] | 'failed' | null>(null)
   const [wayId, setWayId] = useState<string | null>(null)
+  const [scheduled, setScheduled] = useState<StopLine | null>(null)
   const now = useClock()
   useEffect(() => {
     let current = true
@@ -58,16 +61,32 @@ export default function StopCard(props: Props) {
   // On a street, the direction decides which side to wait on.
   const { lat, lng } = stop.parts.find(({ id }) => id === way?.id) ?? stop
   useEffect(() => onPlace({ lat, lng }), [onPlace, lat, lng])
+  const schedule = useMemo(() => {
+    if (!scheduled || !way || !Array.isArray(routes)) return null
+    const ids = isRail(stop.mode) ? stop.parts.map(({ id }) => id) : [way.id]
+    return scheduleAt(ids, routes, now, scheduled)
+  }, [scheduled, way, routes, stop, now])
   const { label, color } = MODES.find(({ id }) => id === stop.mode)!
 
   return (
     <section className="card stop-card" aria-label="Selected stop" style={{ '--mode': color }}>
       <div className="card-head">
-        <div>
-          <p className="destination">{stop.name}</p>
-          <p className="details">{label} {isRail(stop.mode) ? 'station' : 'stop'}</p>
-          {location.place && <p className="details">{describeWalk(location.place, { lat, lng })}</p>}
-        </div>
+        {scheduled && schedule ? (
+          <>
+            <strong>{scheduled.line}</strong>
+            <div>
+              <p className="destination">{scheduled.destination}</p>
+            </div>
+          </>
+        ) : (
+          <div>
+            <p className="destination">{stop.name}</p>
+            <p className="details">{label} {isRail(stop.mode) ? 'station' : 'stop'}</p>
+            {location.place && (
+              <p className="details">{describeWalk(location.place, { lat, lng })}</p>
+            )}
+          </div>
+        )}
         <button type="button" aria-label="Close" onClick={onClose}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M6 6l12 12M18 6L6 18" />
@@ -80,10 +99,22 @@ export default function StopCard(props: Props) {
       {Array.isArray(routes) && ways?.length === 0 && (
         <p className="next">Nothing leaves from this stop in the next {HOURS_AHEAD} hours</p>
       )}
-      {way && (
+      {schedule && (
+        <>
+          <LineSchedule schedule={schedule} stopName={stop.name} />
+          <button type="button" className="back" onClick={() => setScheduled(null)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 12H4M10 6l-6 6 6 6" />
+            </svg>
+            All lines
+          </button>
+        </>
+      )}
+      {way && !schedule && (
         <div className="lines">
           <ul aria-label="Lines from this stop">
-            {way.lines.map(({ line: name, direction, destination, times }) => {
+            {way.lines.map((stopLine) => {
+              const { line: name, direction, destination, times } = stopLine
               const line = name.toUpperCase()
               const chosen =
                 lines.includes(line) ||
@@ -108,13 +139,24 @@ export default function StopCard(props: Props) {
                       <small>{times.join('  ')}</small>
                     </span>
                   </button>
+                  <button
+                    type="button"
+                    className="show-schedule"
+                    aria-label={`Schedule of ${name} to ${destination}`}
+                    onClick={() => setScheduled(stopLine)}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M12 7v5l3 2" />
+                    </svg>
+                  </button>
                 </li>
               )
             })}
           </ul>
         </div>
       )}
-      {ways && ways.length > 1 && (
+      {ways && ways.length > 1 && !schedule && (
         <div className="ways" role="group" aria-label="Direction">
           {ways.map(({ id, label: towards }, index) => (
             <button

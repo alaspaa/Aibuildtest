@@ -25,10 +25,12 @@ export type Way = {
   lines: StopLine[]
 }
 
-const MAX_TIMES = 3
+const MAX_TIMES = 2
 const DAY_MINUTES = 24 * 60
 /** Lines that leave later than this are left out. */
 export const HOURS_AHEAD = 6
+/** When the last trips of the night have left. Those count to the evening before. */
+const DAY_STARTS = 4 * 60
 
 const helsinkiTime = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Europe/Helsinki',
@@ -44,6 +46,47 @@ const toMinutes = (time: string) => {
 const toTime = (minutes: number) =>
   [Math.floor(minutes / 60) % 24, minutes % 60].map((n) => String(n).padStart(2, '0')).join(':')
 
+type Departure = {
+  line: string
+  direction: number
+  destination: string
+  lng: number
+  /** Minutes from the start of the timetable's first date. */
+  minute: number
+}
+
+/** Every departure from any of the stops, on all dates of the timetable, in no order. */
+function* departuresFrom(stopIds: string[], routes: RouteData[]): Generator<Departure> {
+  for (const { line, stops, dates, patterns } of routes) {
+    if (!line) continue
+    for (const { direction, stops: ids, minutes, trips } of patterns) {
+      const [destination, , lng] = stops[ids[ids.length - 1]]
+      for (const [index, id] of ids.entries()) {
+        // Nothing leaves from the last stop.
+        if (!stopIds.includes(id) || index === ids.length - 1) continue
+        for (const [start, sameStart] of Object.entries(trips)) {
+          for (const [days, list, pastMidnight = 0] of sameStart) {
+            const sinceMidnight =
+              toMinutes(start) + pastMidnight * DAY_MINUTES + minutes[list][index]
+            for (let day = 0; day < dates.length; day++) {
+              if (!(days & (1 << day))) continue
+              yield { line, direction, destination, lng, minute: day * DAY_MINUTES + sinceMidnight }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+/** The time in minutes, counted like the departures. Null when the timetable is too old. */
+function minuteOf(now: number, routes: RouteData[]): number | null {
+  const [today, time] = helsinkiTime.format(now).split(' ')
+  // All routes come from the same timetable. Those outside it have no dates.
+  const day = routes.find(({ dates }) => dates.includes(today))?.dates.indexOf(today)
+  return day === undefined ? null : day * DAY_MINUTES + toMinutes(time)
+}
+
 /**
  * The lines that leave from any of the stops soon, the soonest first, in both directions
  * unless one is given. Null when the timetable is too old.
@@ -54,50 +97,16 @@ export function linesAt(
   now: number,
   direction?: number,
 ): StopLine[] | null {
-  const [today, time] = helsinkiTime.format(now).split(' ')
-  if (!routes.some(({ dates }) => dates.includes(today))) return null
-  const found = new Map<
-    string,
-    {
-      line: string
-      direction: number
-      destination: string
-      lng: number
-      departures: Set<number>
-    }
-  >()
-
-  for (const { line, stops, dates, patterns } of routes) {
-    if (!line || !dates.includes(today)) continue
-    // Minutes are counted from the start of the first date.
-    const from = dates.indexOf(today) * DAY_MINUTES + toMinutes(time)
-    const until = from + HOURS_AHEAD * 60
-    for (const pattern of patterns) {
-      if (direction !== undefined && pattern.direction !== direction) continue
-      const [destination, , lng] = stops[pattern.stops[pattern.stops.length - 1]]
-      pattern.stops.forEach((id, index) => {
-        // Nothing leaves from the last stop.
-        if (!stopIds.includes(id) || index === pattern.stops.length - 1) return
-        const key = `${line}|${pattern.direction}|${destination}`
-        if (!found.has(key)) {
-          const { direction } = pattern
-          found.set(key, { line, direction, destination, lng, departures: new Set() })
-        }
-        const { departures } = found.get(key)!
-        for (const [start, trips] of Object.entries(pattern.trips)) {
-          for (const [days, minutes, pastMidnight = 0] of trips) {
-            const sinceMidnight =
-              toMinutes(start) + pastMidnight * DAY_MINUTES + pattern.minutes[minutes][index]
-            for (let i = 0; i < dates.length; i++) {
-              const departure = i * DAY_MINUTES + sinceMidnight
-              if (days & (1 << i) && departure >= from && departure <= until) {
-                departures.add(departure)
-              }
-            }
-          }
-        }
-      })
-    }
+  const from = minuteOf(now, routes)
+  if (from === null) return null
+  const until = from + HOURS_AHEAD * 60
+  const found = new Map<string, Omit<Departure, 'minute'> & { departures: Set<number> }>()
+  for (const { minute, ...line } of departuresFrom(stopIds, routes)) {
+    if (minute < from || minute > until) continue
+    if (direction !== undefined && line.direction !== direction) continue
+    const key = `${line.line}|${line.direction}|${line.destination}`
+    if (!found.has(key)) found.set(key, { ...line, departures: new Set() })
+    found.get(key)!.departures.add(minute)
   }
 
   return [...found.values()]
@@ -119,6 +128,44 @@ export function linesAt(
       times: next.map(toTime),
       departures: count,
     }))
+}
+
+export type Schedule = {
+  /** The day it is for, such as "2026-12-24". */
+  date: string
+  departures: { time: string; past: boolean }[]
+}
+
+/** All of today's departures of one line to one destination, with the night after it. */
+export function scheduleAt(
+  stopIds: string[],
+  routes: RouteData[],
+  now: number,
+  line: Pick<StopLine, 'line' | 'direction' | 'destination'>,
+): Schedule | null {
+  const current = minuteOf(now, routes)
+  if (current === null) return null
+  const day = Math.floor((current - DAY_STARTS) / DAY_MINUTES)
+  const from = day * DAY_MINUTES + DAY_STARTS
+  const minutes = new Set<number>()
+  for (const departure of departuresFrom(stopIds, routes)) {
+    if (
+      departure.line === line.line &&
+      departure.direction === line.direction &&
+      departure.destination === line.destination &&
+      departure.minute >= from &&
+      departure.minute < from + DAY_MINUTES
+    ) {
+      minutes.add(departure.minute)
+    }
+  }
+  const [date] = helsinkiTime.format(now - DAY_STARTS * 60_000).split(' ')
+  return {
+    date,
+    departures: [...minutes]
+      .sort((a, b) => a - b)
+      .map((minute) => ({ time: toTime(minute), past: minute < current })),
+  }
 }
 
 const MAX_LABELS = 2

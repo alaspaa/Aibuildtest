@@ -416,3 +416,19 @@ test('adds the line of the tapped vehicle to the filter, in its direction', asyn
   await userEvent.click(line)
   expect(mapProps().picks).toEqual([])
 })
+
+test('shows the schedule of a line at a stop, and goes back', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-24T09:20:00+02:00'))
+  vi.stubGlobal('fetch', async () => Response.json({ ...route, line: '9' }))
+  render(<App />)
+  const stop = { id: 'b', name: 'Simonkatu', lat: 60.17, lng: 24.94, mode: 'tram' as const }
+  act(() => mapProps().onSelectStop({ ...stop, routes: ['1021'], parts: [stop] }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Schedule of 9 to Ilmala' }))
+
+  const card = screen.getByRole('region', { name: 'Selected stop' })
+  expect(within(card).getByRole('table', { name: 'Thu 24 Dec, Simonkatu' })).toHaveTextContent(/^09\d\d/)
+  expect(mapProps().picks).toEqual([])
+
+  await userEvent.click(within(card).getByRole('button', { name: 'All lines' }))
+  expect(within(card).getByRole('list', { name: 'Lines from this stop' })).toBeInTheDocument()
+})
