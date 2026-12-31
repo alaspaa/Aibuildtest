@@ -124,6 +124,9 @@ export default function App() {
           vehicle={status.selected}
           trip={trip}
           location={location}
+          lines={lines}
+          picks={picks}
+          onTogglePick={togglePick}
           pickedStopId={pickedStopId}
           onPickStop={setPickedStopId}
           onFindUser={() => map.current?.findUser()}

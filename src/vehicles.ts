@@ -100,7 +100,7 @@ export function describeDelay(delay: number): string {
   return `${amount} ${delay > 0 ? 'late' : 'early'}`
 }
 
-/** A line in one direction, as picked at a stop. */
+/** A line in one direction, as picked at a stop or from a vehicle. */
 export type LinePick = {
   line: string
   /** 1 or 2, as in the live feed and the timetable. */

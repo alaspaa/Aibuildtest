@@ -405,6 +405,21 @@ dialog[open]::backdrop {
   touch-action: manipulation;
 }
 
+.card-head .line-toggle {
+  width: auto;
+  min-width: 3rem;
+  font: inherit;
+}
+
+.line-toggle strong {
+  display: block;
+}
+
+.line-toggle[aria-pressed='true'] strong {
+  outline: 2px solid var(--chosen);
+  outline-offset: 2px;
+}
+
 .card svg {
   display: block;
   flex-shrink: 0;

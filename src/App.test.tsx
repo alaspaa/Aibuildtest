@@ -399,3 +399,20 @@ test('keeps showing lines when every type is off, also on the next visit', async
   expect(mapProps().modes).toEqual([])
   expect(mapProps().lines).toEqual(['15'])
 })
+
+test('adds the line of the tapped vehicle to the filter, in its direction', async () => {
+  vi.stubGlobal('fetch', async () => Response.json(route))
+  render(<App />)
+  select(tram)
+  await screen.findByText('Simonkatu', { selector: 'b' })
+
+  const line = screen.getByRole('button', { name: 'Show only line 9' })
+  await userEvent.click(line)
+  expect(line).toHaveAttribute('aria-pressed', 'true')
+  const outline = { mode: 'tram', destination: 'Ilmala', routes: ['1009'] }
+  expect(mapProps().picks).toEqual([{ line: '9', direction: 1, towards: 'Ilmala', outline }])
+  expect(screen.getByRole('button', { name: 'Remove 9 towards Ilmala' })).toBeInTheDocument()
+
+  await userEvent.click(line)
+  expect(mapProps().picks).toEqual([])
+})

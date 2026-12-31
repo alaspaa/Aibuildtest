@@ -1,20 +1,25 @@
+import { METRO_LABELS } from './departures.ts'
 import type { Stop, TripAhead } from './route.ts'
 import type { UserLocation } from './userLocation.ts'
 import { describeDelay, MODES } from './vehicles.ts'
-import type { Vehicle } from './vehicles.ts'
+import type { LinePick, Vehicle } from './vehicles.ts'
 import { describeWalk } from './walk.ts'
 
 type Props = {
   vehicle: Vehicle
   trip: TripAhead | 'failed' | null
   location: UserLocation
+  /** The lines in the filter, in both directions or in one. */
+  lines: string[]
+  picks: LinePick[]
+  onTogglePick: (pick: LinePick) => void
   pickedStopId: string | null
   onPickStop: (id: string | null) => void
   onFindUser: () => void
   onClose: () => void
 }
 
-type StopsProps = Omit<Props, 'onClose'>
+type StopsProps = Omit<Props, 'lines' | 'picks' | 'onTogglePick' | 'onClose'>
 
 function Walk({ stop, location, onFindUser }: { stop: Stop } & StopsProps) {
   if (location.place) return <p className="walk">{describeWalk(location.place, stop)}</p>
@@ -77,8 +82,27 @@ function Stops(props: StopsProps) {
   )
 }
 
-export default function VehicleCard({ onClose, ...props }: Props) {
-  const { vehicle } = props
+/** The vehicle's line in its direction, as a stop's list would pick it. */
+function pickFor(vehicle: Vehicle, trip: Props['trip']): LinePick {
+  const { mode, direction, route } = vehicle
+  const pick = {
+    line: vehicle.line.toUpperCase(),
+    direction,
+    towards: mode === 'metro' ? METRO_LABELS[direction] : vehicle.destination,
+  }
+  // Without a path, the trip is not in the timetable. The map then looks for the line's route.
+  if (!trip || trip === 'failed' || trip.path.length === 0) return pick
+  const destination = trip.stops[trip.stops.length - 1].name
+  return { ...pick, outline: { mode, destination, routes: [route] } }
+}
+
+export default function VehicleCard(allProps: Props) {
+  const { lines, picks, onTogglePick, onClose, ...props } = allProps
+  const { vehicle, trip } = props
+  const pick = pickFor(vehicle, trip)
+  const chosen =
+    lines.includes(pick.line) ||
+    picks.some(({ line, direction }) => line === pick.line && direction === pick.direction)
   const { label, color } = MODES.find(({ id }) => id === vehicle.mode)!
   const details = [
     label,
@@ -89,7 +113,17 @@ export default function VehicleCard({ onClose, ...props }: Props) {
   return (
     <section className="card" aria-label="Selected vehicle" style={{ '--mode': color }}>
       <div className="card-head">
-        <strong>{vehicle.line}</strong>
+        {vehicle.line && (
+          <button
+            type="button"
+            className="line-toggle"
+            aria-label={`Show only line ${vehicle.line}`}
+            aria-pressed={chosen}
+            onClick={() => onTogglePick(pick)}
+          >
+            <strong>{vehicle.line}</strong>
+          </button>
+        )}
         <div>
           {vehicle.destination && <p className="destination">{vehicle.destination}</p>}
           <p className="details">{details.join(' · ')}</p>
