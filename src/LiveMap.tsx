@@ -420,11 +420,9 @@ export default function LiveMap({
         minzoom: STOPS_ZOOM,
         paint: {
           'circle-color': '#ffffff',
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], STOPS_ZOOM, 2.5, 16, 6],
-          'circle-opacity': 0.7,
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], STOPS_ZOOM, 4, 16, 7.5],
           'circle-stroke-color': STOP_COLOR,
-          'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], STOPS_ZOOM, 1.25, 16, 2.5],
-          'circle-stroke-opacity': 0.6,
+          'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], STOPS_ZOOM, 2.5, 16, 4],
         },
       })
       map.addLayer({
@@ -433,7 +431,7 @@ export default function LiveMap({
         source: 'selected-stop',
         paint: {
           'circle-color': STOP_COLOR,
-          'circle-radius': 8,
+          'circle-radius': 11,
           'circle-stroke-color': '#ffffff',
           'circle-stroke-width': 3,
         },
@@ -466,7 +464,7 @@ export default function LiveMap({
             'text-size': 12,
             'text-max-width': 9,
             'text-anchor': 'left',
-            'text-offset': [0.9, 0],
+            'text-offset': [1.2, 0],
           },
           paint: { 'text-color': '#4b5a66', 'text-halo-color': '#ffffff', 'text-halo-width': 1 },
         })
