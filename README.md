@@ -2,7 +2,7 @@
 
 A live map of Helsinki region (HSL) buses, trams, metro, trains and ferries, made for phones. It is a personal project and not an HSL product.
 
-Live at https://alaspaa.github.io/Aibuildtest/
+Live at https://alaspaa.github.io/hsl-tracker/
 
 ## Data
 
